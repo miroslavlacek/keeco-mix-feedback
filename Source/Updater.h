@@ -34,6 +34,7 @@ public:
     static int compareVersions (const juce::String& a, const juce::String& b);   // <0, 0, >0
     static juce::String apiBase();                          // https://api.github.com (MIXSIGHT_UPDATE_API overrides)
     static bool parseRelease (const juce::var& json, Release& out);
+    static juce::String notesForLanguage (const juce::String& notes, bool english);
     static bool installZip (const juce::File& zip, const juce::File& targetDir, juce::String& error);
     static void cleanupOldFiles (const juce::File& dir);
     static bool isWritable (const juce::File& dir);

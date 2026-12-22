@@ -96,11 +96,11 @@ std::vector<Tool> makeTools()
           "delta to reference). Best source for judging arrangement, drops vs breakdowns and how the mix develops.",
           schema ({ { "from_bar", intProp ("First bar to include (optional)") }, { "to_bar", intProp ("Last bar to include (optional)") } }) },
         { "get_alerts", "alerts",
-          "Notes shown in the plugin's 'Postrehy' panel, newest first: automatic rule alerts (clipping, over-compression, "
+          "Notes shown in the plugin's 'Insights' (Postrehy) panel, newest first: automatic rule alerts (clipping, over-compression, "
           "stereo bass, phase, band vs reference, width contrast) and earlier insights posted by the AI.",
           schema ({ { "limit", intProp ("How many items, default 30") } }) },
         { "post_insight", "post_insight",
-          "Show a short insight in the plugin window's 'Postrehy' panel, tagged with a bar number, so the producer sees it "
+          "Show a short insight in the plugin window's 'Insights' (Postrehy) panel, tagged with a bar number, so the producer sees it "
           "next to the meters while working in the DAW. Keep it to one or two sentences, in the user's language.",
           schema ({ { "text", strProp ("The insight, max ~300 characters") },
                     { "bar", intProp ("Bar it refers to (optional; defaults to the current bar)") },

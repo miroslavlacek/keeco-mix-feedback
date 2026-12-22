@@ -2,19 +2,30 @@
 #include "ProcessRunner.h"
 #include "AiSetup.h"
 #include "AppPaths.h"
+#include "Lang.h"
 
 namespace
 {
+using mixsight::tr;
 juce::String u8 (const char* s) { return juce::String::fromUTF8 (s); }
 
 // Sent once at the start of every new conversation from the plugin window.
-const char* firstTurnPreamble =
-    "[Správa z chatu v okne pluginu MixSight na mastri v DAW. Nástroje sú na serveri mixsight. "
-    "Aktuálne merania (STATUS, SECTIONS, ALERTS) ti plugin posiela priamo v každej správe, takže "
-    "get_mix_status, get_sections ani get_alerts kvôli nim nevolaj a nečítaj schémy nástrojov. "
-    "Keď sa pýta na zvuk, groove alebo energiu, zavolaj capture_audio {from_bar, to_bar} a prečítaj vrátený WAV. "
-    "Odpovedaj po slovensky, stručne (do ~10 riadkov), s číslami taktov, bez tabuliek a nadpisov. "
-    "post_insight použi len pri vážnom probléme alebo keď o to používateľ požiada.]\n\n";
+juce::String firstTurnPreamble()
+{
+    return tr (
+        "[Správa z chatu v okne pluginu MixSight na mastri v DAW. Nástroje sú na serveri mixsight. "
+        "Aktuálne merania (STATUS, SECTIONS, ALERTS) ti plugin posiela priamo v každej správe, takže "
+        "get_mix_status, get_sections ani get_alerts kvôli nim nevolaj a nečítaj schémy nástrojov. "
+        "Keď sa pýta na zvuk, groove alebo energiu, zavolaj capture_audio {from_bar, to_bar} a prečítaj vrátený WAV. "
+        "Odpovedaj stručne (do ~10 riadkov), s číslami taktov, bez tabuliek a nadpisov. "
+        "post_insight použi len pri vážnom probléme alebo keď o to používateľ požiada.]\n\n",
+        "[Message from the chat in the window of the MixSight plugin on the DAW master. The tools are on the mixsight server. "
+        "The plugin sends the current measurements (STATUS, SECTIONS, ALERTS) in every message, so do not call "
+        "get_mix_status, get_sections or get_alerts for them and do not read the tool schemas. "
+        "When asked about sound, groove or energy, call capture_audio {from_bar, to_bar} and read the returned WAV. "
+        "Answer briefly (up to ~10 lines), with bar numbers, no tables or headings. "
+        "Use post_insight only for a serious problem or when the user asks for it.]\n\n");
+}
 }
 
 // ---------------------------------------------------------------- worker
@@ -71,9 +82,9 @@ bool AiChat::needsSignIn() const { return signInNeeded.load() || ! signedInCache
 juce::String AiChat::getSetupProblem() const
 {
     if (! agyExe.existsAsFile())
-        return u8 ("Na tomto počítači chýba Antigravity CLI (Gemini). Klikni na „Nainštalovať Antigravity“.");
+        return tr ("Na tomto počítači chýba Antigravity CLI (Gemini). Klikni na „Nainštalovať Antigravity“.", "Antigravity CLI (Gemini) is missing on this computer. Click “Install Antigravity”.");
     if (! registered || ! workspace.isDirectory())
-        return u8 ("Plugin ešte nie je pripojený k Antigravity. Klikni na „Pripojiť AI k pluginu“.");
+        return tr ("Plugin ešte nie je pripojený k Antigravity. Klikni na „Pripojiť AI k pluginu“.", "The plugin is not connected to Antigravity yet. Click “Connect AI to the plugin”.");
     return {};
 }
 
@@ -92,7 +103,7 @@ bool AiChat::allowTools (juce::String& error) { return aisetup::allowTools (serv
 bool AiChat::connectBridge (juce::String& log)
 {
     refreshSetup();
-    if (! bridgeExe.existsAsFile()) { log = u8 ("Nenašiel som ") + mixsight::bridgeExe + u8 (" vedľa pluginu – preinštaluj MixSight."); return false; }
+    if (! bridgeExe.existsAsFile()) { log = tr ("Nenašiel som ", "Could not find ") + mixsight::bridgeExe + tr (" vedľa pluginu – preinštaluj MixSight.", " next to the plugin – please reinstall MixSight."); return false; }
     const bool ok = aisetup::registerBridge (agyExe, bridgeExe, log);
     refreshSetup();
     if (ok) { juce::String e; aisetup::allowTools (serverName, e); }
@@ -110,7 +121,7 @@ bool AiChat::openSignIn (juce::String& error)
         const bool ok = aisetup::openSignInWindow (agyExe, ws, error);
         if (ok)
             addMessage (Message::Role::info,
-                        u8 ("Si prihlásený. Na zmenu účtu v otvorenom okne napíš /logout, prihlás sa iným účtom a okno zavri príkazom /quit."));
+                        tr ("Si prihlásený. Na zmenu účtu v otvorenom okne napíš /logout, prihlás sa iným účtom a okno zavri príkazom /quit.", "You are signed in. To switch accounts type /logout in the window that opened, sign in with another account and close the window with /quit."));
         return ok;
     }
     if (isSigningIn()) return true;
@@ -126,8 +137,8 @@ bool AiChat::openSignIn (juce::String& error)
             owner.signInNeeded = ! ok;
             owner.signedInCached = ok;
             owner.addMessage (ok ? Message::Role::info : Message::Role::error,
-                              ok ? u8 ("✓ Prihlásený do Gemini. Môžeš sa pýtať.")
-                                 : u8 ("Prihlásenie sa nedokončilo (") + err + u8 ("). Skús znova tlačidlom „Prihlásiť sa cez Google“."));
+                              ok ? tr ("✓ Prihlásený do Gemini. Môžeš sa pýtať.", "✓ Signed in to Gemini. You can ask questions now.")
+                                 : tr ("Prihlásenie sa nedokončilo (", "The sign-in was not completed (") + err + tr ("). Skús znova tlačidlom „Prihlásiť sa cez Google“.", "). Try again with “Sign in with Google”."));
             owner.setStatus ({});
         }
         AiChat& owner; juce::File agy, ws;
@@ -136,9 +147,11 @@ bool AiChat::openSignIn (juce::String& error)
     if (signInThread != nullptr) signInThread->stopThread (3000);
     signInThread = std::make_unique<SignIn> (*this, agyExe, ws);
     addMessage (Message::Role::info,
-                u8 ("Otvára sa okno Antigravity a prehliadač. V okne vyber „Login with Google“ a prihlás sa v prehliadači – "
-                    "okno sa po prihlásení zavrie samo."));
-    setStatus (u8 ("Čakám na prihlásenie…"));
+                tr ("Otvára sa okno Antigravity a prehliadač. V okne vyber „Login with Google“ a prihlás sa v prehliadači – "
+                    "okno sa po prihlásení zavrie samo.",
+                    "The Antigravity window and your browser are opening. Choose “Login with Google” in the window and sign in "
+                    "in the browser – the window closes by itself afterwards."));
+    setStatus (tr ("Čakám na prihlásenie…", "Waiting for sign-in…"));
     signInThread->startThread();
     return true;
 }
@@ -224,15 +237,16 @@ bool AiChat::send (const juce::String& text, const juce::String& measurements, c
 
     const juce::ScopedLock sl (lock);
     const bool first = conversationId.isEmpty();
-    juce::String prompt = first ? u8 (firstTurnPreamble) : juce::String();
+    juce::String prompt = first ? firstTurnPreamble() : juce::String();
+    prompt << tr ("[Odpovedaj po slovensky.]\n", "[Answer in English.]\n");          // every turn: the language can change mid-chat
     if (genre.trim().isNotEmpty())
-        prompt << u8 ("[Žáner, na ktorom používateľ pracuje: ") << genre.trim() << "]\n";
+        prompt << tr ("[Žáner, na ktorom používateľ pracuje: ", "[Genre the user is working on: ") << genre.trim() << "]\n";
     if (measurements.isNotEmpty())
-        prompt << u8 ("[Merania z pluginu práve teraz:]\n") << measurements << u8 ("\n[Koniec meraní]\n\n");
-    prompt << u8 ("Otázka používateľa: ") << text.trim();
+        prompt << tr ("[Merania z pluginu práve teraz:]\n", "[Measurements from the plugin right now:]\n") << measurements << tr ("\n[Koniec meraní]\n\n", "\n[End of measurements]\n\n");
+    prompt << tr ("Otázka používateľa: ", "User's question: ") << text.trim();
     worker = std::make_unique<Worker> (*this, prompt);
     aiMessageIndex = -1;
-    status = u8 ("Premýšľam…");
+    status = tr ("Premýšľam…", "Thinking…");
     ++version;
     worker->startThread();
     return true;
@@ -256,14 +270,14 @@ juce::String AiChat::describeTool (const juce::String& rawName, const juce::var&
     if (params.isString()) path = params.toString();
     const auto all = (name + " " + inner + " " + path + " " + juce::JSON::toString (params, true)).toLowerCase();
 
-    if (all.contains ("capture_audio"))  return u8 ("Nahrávam takty…");
-    if (all.contains (".wav"))           return u8 ("Počúvam nahrávku…");
-    if (all.contains ("post_insight"))   return u8 ("Zapisujem postreh do pluginu…");
+    if (all.contains ("capture_audio"))  return tr ("Nahrávam takty…", "Recording bars…");
+    if (all.contains (".wav"))           return tr ("Počúvam nahrávku…", "Listening to the recording…");
+    if (all.contains ("post_insight"))   return tr ("Zapisujem postreh do pluginu…", "Adding an insight to the plugin…");
     if (all.contains ("get_mix_status") || all.contains ("get_sections") || all.contains ("get_alerts"))
-        return u8 ("Čítam merania z pluginu…");
+        return tr ("Čítam merania z pluginu…", "Reading the plugin's measurements…");
     if (name.containsIgnoreCase ("read") || name.containsIgnoreCase ("view") || name.containsIgnoreCase ("list"))
-        return u8 ("Čítam podklady…");
-    return u8 ("Pracujem…");
+        return tr ("Čítam podklady…", "Reading files…");
+    return tr ("Pracujem…", "Working…");
 }
 
 juce::String AiChat::cleanMarkdown (const juce::String& s)
@@ -337,7 +351,7 @@ void AiChat::handleLine (TurnState& st, const juce::String& rawLine)
             if (all.isNotEmpty())
             {
                 setLastAiText (cleanMarkdown (all));
-                setStatus (u8 ("Píšem odpoveď…"));
+                setStatus (tr ("Píšem odpoveď…", "Writing the answer…"));
             }
         }
         return;
@@ -374,7 +388,7 @@ void AiChat::runTurn (const juce::String& prompt)
     if (self->threadShouldExit() || self->runner.wasKilled())
     {
         setStatus ({});
-        addMessage (Message::Role::info, u8 ("Zastavené."));
+        addMessage (Message::Role::info, tr ("Zastavené.", "Stopped."));
         return;
     }
 
@@ -383,24 +397,24 @@ void AiChat::runTurn (const juce::String& prompt)
 
     const auto stderrText = juce::String::fromUTF8 (self->runner.getStderr().c_str()).trim();
     if (code < 0)
-        addMessage (Message::Role::error, u8 ("Antigravity sa nepodarilo spustiť: ") + juce::String (self->runner.getError()));
+        addMessage (Message::Role::error, tr ("Antigravity sa nepodarilo spustiť: ", "Antigravity could not be started: ") + juce::String (self->runner.getError()));
     else if (st.error.isNotEmpty() || (st.status.isNotEmpty() && st.status != "SUCCESS")
              || (code != 0 && st.responseText.isEmpty()) || (st.responseText.isEmpty() && st.stepText.empty()))
     {
         juce::String msg = st.error.isNotEmpty() ? st.error : stderrText.getLastCharacters (600);
-        if (msg.isEmpty()) msg = u8 ("Antigravity skončil bez odpovede (kód ") + juce::String (code) + ").";
+        if (msg.isEmpty()) msg = tr ("Antigravity skončil bez odpovede (kód ", "Antigravity finished without an answer (code ") + juce::String (code) + ").";
         if (msg.containsIgnoreCase ("auth") || msg.containsIgnoreCase ("login") || msg.containsIgnoreCase ("sign in")
             || stderrText.containsIgnoreCase ("authentication"))
         {
             signInNeeded = true;
-            msg += u8 ("\nNie si prihlásený do Gemini – klikni na „Prihlásiť sa cez Google“.");
+            msg += tr ("\nNie si prihlásený do Gemini – klikni na „Prihlásiť sa cez Google“.", "\nYou are not signed in to Gemini – click “Sign in with Google”.");
         }
         addMessage (Message::Role::error, msg);
     }
 
     if (stderrText.containsIgnoreCase ("permission") || stderrText.containsIgnoreCase ("denied") || stderrText.containsIgnoreCase ("not allowed"))
         if (! toolsAllowed())
-            addMessage (Message::Role::info, u8 ("Antigravity odmietol niektorý nástroj bez povolenia. Klikni na „Povoliť nástroje pluginu“."));
+            addMessage (Message::Role::info, tr ("Antigravity odmietol niektorý nástroj bez povolenia. Klikni na „Povoliť nástroje pluginu“.", "Antigravity refused a tool that is not allowed. Click “Allow the plugin's tools”."));
     if (code == 0 && (st.responseText.isNotEmpty() || ! st.stepText.empty())) signInNeeded = false;
 
     { const juce::ScopedLock sl (lock); aiMessageIndex = -1; }

@@ -1,4 +1,6 @@
-﻿; MixSight installer (Inno Setup 6). Built by CI:  ISCC /DMyVersion=0.5.0 /DDist=..\dist\MixSight installer\MixSight.iss
+﻿; MixSight installer (Inno Setup 6). Built by CI, twice from this one script:
+;   ISCC /DMyVersion=x.y.z installer\MixSight.iss              -> MixSight-Setup-x.y.z.exe   full installation (plugin + AI setup)
+;   ISCC /DMyVersion=x.y.z /DUpdateOnly installer\MixSight.iss  -> MixSight-Update-x.y.z.exe  only replaces the files of an existing installation
 #ifndef MyVersion
   #define MyVersion "0.0.0"
 #endif
@@ -19,7 +21,13 @@ DisableProgramGroupPage=yes
 PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
+#ifdef UpdateOnly
+OutputBaseFilename=MixSight-Update-{#MyVersion}
+ShowLanguageDialog=no
+#else
 OutputBaseFilename=MixSight-Setup-{#MyVersion}
+ShowLanguageDialog=yes
+#endif
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -28,7 +36,15 @@ CloseApplications=no
 SetupLogging=yes
 
 [Languages]
+; the first one is used when the Windows language is neither Slovak nor English
+Name: "en"; MessagesFile: "compiler:Default.isl"
 Name: "sk"; MessagesFile: "compiler:Languages\Slovak.isl"
+
+[Messages]
+sk.FinishedLabelNoIcons=MixSight {#MyVersion} je nainštalovaný.%n%nAk máš otvorený DAW (napr. FL Studio), ulož projekt a reštartuj ho – až potom sa načíta nová verzia.
+en.FinishedLabelNoIcons=MixSight {#MyVersion} is installed.%n%nIf your DAW (e.g. FL Studio) is open, save your project and restart it – only then is the new version loaded.
+sk.FinishedLabel=MixSight {#MyVersion} je nainštalovaný.%n%nAk máš otvorený DAW (napr. FL Studio), ulož projekt a reštartuj ho – až potom sa načíta nová verzia.
+en.FinishedLabel=MixSight {#MyVersion} is installed.%n%nIf your DAW (e.g. FL Studio) is open, save your project and restart it – only then is the new version loaded.
 
 [CustomMessages]
 sk.TaskAi=Pripraviť AI chat (Gemini cez Antigravity CLI – stiahne sa z internetu)
@@ -43,8 +59,28 @@ sk.SignInNoAgy=Antigravity CLI sa nepodarilo nainštalovať (skontroluj pripojen
 sk.StatusAgy=Inštalujem Antigravity CLI...
 sk.StatusAi=Pripájam AI k pluginu...
 
+sk.StatusLanguage=Nastavujem jazyk pluginu...
+sk.UpdateTitle=Aktualizácia MixSight na verziu {#MyVersion}
+sk.UpdateMissing=MixSight na tomto počítači nie je nainštalovaný.%n%nToto je iba aktualizácia. Na prvú inštaláciu použi MixSight-Setup-{#MyVersion}.exe.
+en.TaskAi=Set up the AI chat (Gemini via Antigravity CLI – downloaded from the internet)
+en.SignInTitle=Sign in to Gemini
+en.SignInSub=The AI chat in the plugin uses your Google account (free daily quota).
+en.SignInNeeded=The AI chat needs you to sign in with Google once.%n%nThe button opens the Antigravity window and your browser. Choose “Login with Google” in the window and sign in in the browser. The window closes by itself afterwards.%n%nYou can also skip this and sign in later in the plugin (AI chat → Sign in with Google).
+en.SignInButton=Sign in with Google
+en.SignInWaiting=Waiting for the sign-in… Finish it in the Antigravity window and in the browser.
+en.SignInDone=✓ You are signed in to Gemini. The AI chat in the plugin is ready.
+en.SignInFailed=The sign-in was not completed. Try again, or do it later in the plugin (AI chat → Sign in with Google).
+en.SignInNoAgy=Antigravity CLI could not be installed (check your internet connection). You can finish the AI chat setup later in the plugin – the AI chat tab guides you through it.
+en.StatusAgy=Installing Antigravity CLI...
+en.StatusAi=Connecting the AI to the plugin...
+en.StatusLanguage=Setting the plugin language...
+en.UpdateTitle=Updating MixSight to version {#MyVersion}
+en.UpdateMissing=MixSight is not installed on this computer.%n%nThis is only an update. For a first installation use MixSight-Setup-{#MyVersion}.exe.
+
+#ifndef UpdateOnly
 [Tasks]
 Name: "ai"; Description: "{cm:TaskAi}"
+#endif
 
 [Dirs]
 ; Plugin folder writable for normal users: updates from the plugin then need no admin rights.
@@ -65,11 +101,15 @@ Source: "{#Dist}\MixSightBridge.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Dist}\MixSightHelper.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Dist}\GEMINI.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Dist}\NAVOD.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Dist}\GUIDE.md"; DestDir: "{app}"; Flags: ignoreversion
+#ifndef UpdateOnly
 Source: "install-agy.ps1"; DestDir: "{tmp}"; Flags: deleteafterinstall
 
 [Run]
+Filename: "{app}\MixSightHelper.exe"; Parameters: "--set-language {language}"; StatusMsg: "{cm:StatusLanguage}"; Flags: runasoriginaluser runhidden waituntilterminated
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{tmp}\install-agy.ps1"""; StatusMsg: "{cm:StatusAgy}"; Tasks: ai; Flags: runasoriginaluser runhidden waituntilterminated
 Filename: "{app}\MixSightHelper.exe"; Parameters: "--setup-ai"; StatusMsg: "{cm:StatusAi}"; Tasks: ai; Flags: runasoriginaluser runhidden waituntilterminated
+#endif
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\captures"
@@ -78,6 +118,7 @@ Type: files; Name: "{app}\MixSight.vst3\Contents\x86_64-win\*.old-*"
 Type: dirifempty; Name: "{app}"
 
 [Code]
+#ifndef UpdateOnly
 var
   SignInPage: TWizardPage;
   SignInText: TNewStaticText;
@@ -146,6 +187,21 @@ procedure CurPageChanged(CurPageID: Integer);
 begin
   if (SignInPage <> nil) and (CurPageID = SignInPage.ID) then ShowSignInState(SignInState);
 end;
+
+#else
+// ---- update only: needs an existing installation, asks nothing about AI or language
+function InitializeSetup: Boolean;
+begin
+  Result := DirExists(ExpandConstant('{commoncf64}\VST3\MixSight\MixSight.vst3'));
+  if not Result then
+    SuppressibleMsgBox(CustomMessage('UpdateMissing'), mbError, MB_OK, IDOK);
+end;
+
+procedure InitializeWizard;
+begin
+  WizardForm.Caption := CustomMessage('UpdateTitle');
+end;
+#endif
 
 // A DAW that is running keeps the plugin DLL (and maybe the bridge) locked. Windows does allow
 // renaming such files, so move them aside; the plugin deletes the *.old-N leftovers on its next start.

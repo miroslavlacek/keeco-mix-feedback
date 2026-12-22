@@ -31,6 +31,7 @@ private:
     void sendChat();
     void refreshChatView (bool force);
     void updateChatControls();
+    void applyLanguage();
 
     void refreshReferenceList();
     void onReferenceChosen();
@@ -54,9 +55,11 @@ private:
     juce::TextButton modeStereo { "Stereo" }, modeMid { "Mid" }, modeSide { "Side" };
     juce::ComboBox referenceBox, modeBox;
     juce::TextEditor referenceName;
-    juce::TextButton learnButton { juce::String::fromUTF8 ("Naučiť referenciu") };
-    juce::TextButton copyButton  { juce::String::fromUTF8 ("Kopírovať súhrny (JSON)") };
-    juce::TextButton clearButton { juce::String::fromUTF8 ("Vymazať") };
+    juce::TextButton learnButton;
+    juce::TextButton copyButton;
+    juce::TextButton clearButton;
+    juce::TextButton languageButton;       // SK/EN
+    int languageShown = -1;
 
     // Beginner explanations shown in the left-bottom panel for whatever is under the mouse.
     struct HelpZone { juce::Rectangle<int> area; int key; };
@@ -68,12 +71,12 @@ private:
     bool chatTab = false;
     int chatVersionShown = -1;
     juce::Rectangle<int> chatStatusArea;
-    juce::TextButton tabInsights { "Postrehy" }, tabChat { "AI chat" };
+    juce::TextButton tabInsights, tabChat { "AI chat" };
     juce::TextEditor chatView, chatInput;
-    juce::TextButton sendButton { juce::String::fromUTF8 ("Odoslať") };
-    juce::TextButton newChatButton { juce::String::fromUTF8 ("Nový rozhovor") };
-    juce::TextButton allowButton { juce::String::fromUTF8 ("Povoliť nástroje pluginu") };   // next setup step
-    juce::TextButton accountButton { juce::String::fromUTF8 ("Účet Google") };
+    juce::TextButton sendButton;
+    juce::TextButton newChatButton;
+    juce::TextButton allowButton;   // next setup step
+    juce::TextButton accountButton;
     juce::TextEditor genreEditor;
     int setupRefreshTicks = 0;
     void onSetupButton();

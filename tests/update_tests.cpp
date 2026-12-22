@@ -56,6 +56,12 @@ int main (int argc, char** argv)
     // --- versions
     CHECK (Updater::compareVersions ("0.5.0", "0.4.2") > 0);
     CHECK (Updater::compareVersions ("v0.5.0", "0.5.0") == 0);
+    {
+        const juce::String notes ("- po slovensky\r\n\r\n### English\r\n- in English\r\n\r\n---\r\nSetup / Update");
+        CHECK (Updater::notesForLanguage (notes, false) == "- po slovensky");
+        CHECK (Updater::notesForLanguage (notes, true) == "- in English");
+        CHECK (Updater::notesForLanguage ("- only one", true) == "- only one");
+    }
     CHECK (Updater::compareVersions ("0.10.0", "0.9.9") > 0);
     CHECK (Updater::compareVersions ("0.5", "0.5.1") < 0);
     CHECK (Updater::compareVersions ("1.0.0-beta", "0.9.0") > 0);

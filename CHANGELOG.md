@@ -1,5 +1,13 @@
 # Zmeny
 
+## 0.6.0
+- Angličtina: celý plugin, vysvetlivky, postrehy, odpovede AI aj inštalátor. Prepína sa tlačidlom **EN / SK** v hlavičke.
+- Samostatný `MixSight-Update.exe`: iba aktualizuje už nainštalovaný plugin, nič nenastavuje a nepýta sa na prihlásenie.
+
+### English
+- English version: the whole plugin, explanations, insights, AI answers and the installer. Switch with the **EN / SK** button in the header.
+- Separate `MixSight-Update.exe`: only updates an installed plugin, with no setup or sign-in steps.
+
 ## 0.5.1
 - Prihlásenie do Gemini priamo v inštalátore: kto je prihlásený, nevidí žiadne okno; nový používateľ klikne
   „Prihlásiť sa cez Google“ a okno Antigravity sa po prihlásení zavrie samo.

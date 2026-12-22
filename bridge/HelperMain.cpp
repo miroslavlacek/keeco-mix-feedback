@@ -4,11 +4,13 @@
 //   MixSightHelper.exe --signed-in   exit code 0 = signed in, 1 = not signed in, 2 = Antigravity not installed
 //   MixSightHelper.exe --sign-in     if not signed in: open the Antigravity window, wait for the
 //                                    Google sign-in and close the window by itself (exit 0 = signed in)
+//   MixSightHelper.exe --set-language sk|en   language of the plugin window (used by the installer)
 //   MixSightHelper.exe --status      print what is set up
 #include <juce_core/juce_core.h>
 #include <iostream>
 #include "AiSetup.h"
 #include "AppPaths.h"
+#include "Lang.h"
 
 int main (int argc, char** argv)
 {
@@ -20,6 +22,13 @@ int main (int argc, char** argv)
 
     auto say = [] (const juce::String& s) { std::cout << s.toStdString() << std::endl; };
 
+    if (args.contains ("--set-language"))
+    {
+        kmf::Language l;
+        if (! mixsight::parseLanguage (args[args.indexOf ("--set-language") + 1], l)) { say ("language must be sk or en"); return 2; }
+        return mixsight::saveLanguage (l) ? 0 : 1;
+    }
+    mixsight::loadLanguage();
     if (args.contains ("--status"))
     {
         const auto reg = aisetup::findRegistration();
@@ -50,6 +59,6 @@ int main (int argc, char** argv)
         if (! ok) say ("Not signed in: " + err);
         return ok ? 0 : 1;
     }
-    say ("usage: MixSightHelper --setup-ai | --signed-in | --sign-in | --status");
+    say ("usage: MixSightHelper --setup-ai | --signed-in | --sign-in | --set-language sk|en | --status");
     return 2;
 }

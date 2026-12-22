@@ -1,11 +1,15 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "Lang.h"
 
 MixSightProcessor::MixSightProcessor()
     : AudioProcessor (BusesProperties()
                           .withInput  ("Input",  juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true))
 {
+    static std::atomic<bool> languageLoaded { false };
+    if (! languageLoaded.exchange (true)) mixsight::loadLanguage();
+
     link = std::make_unique<McpLinkServer> ([this] (const juce::String& req) { return handleLinkRequest (req); });
     aiChat = std::make_unique<AiChat>();
     genre = mixsight::appData().getChildFile ("genre.txt").loadFileAsString().trim();   // last used genre
@@ -245,7 +249,7 @@ juce::String MixSightProcessor::statusJson() const
     juce::Array<juce::var> bands;
     for (int i = 0; i < kmf::BandMeter::numBands; ++i)
     {
-        auto b = obj ({ { "band", juce::String::fromUTF8 (kmf::BandMeter::bandNames[i]) },
+        auto b = obj ({ { "band", juce::String::fromUTF8 (kmf::BandMeter::bandName (i)) },
                         { "balanceDb", num (m.balanceDb[(size_t) i]) } });
         if (m.hasReference) b.getDynamicObject()->setProperty ("deltaToReferenceDb", num (m.deltaDb[(size_t) i]));
         bands.add (b);
@@ -286,12 +290,12 @@ juce::String MixSightProcessor::buildAiContext() const
 
     juce::StringArray alerts;
     for (const auto& l : getLogNewestFirst (20))
-        alerts.add ((l.bar > 0 ? "t." + juce::String (l.bar) : juce::String ("-")) + " [" + severityName (l.severity)
+        alerts.add ((l.bar > 0 ? "bar " + juce::String (l.bar) : juce::String ("-")) + " [" + severityName (l.severity)
                     + (l.source == Source::ai ? ", AI" : "") + "] " + l.text);
 
     return "STATUS " + juce::JSON::toString (status, true) + "\n"
-         + "SECTIONS (8 taktov) " + getSectionsJson() + "\n"
-         + "ALERTS (najnovšie prvé)\n" + (alerts.isEmpty() ? juce::String ("(žiadne)") : alerts.joinIntoString ("\n"));
+         + "SECTIONS (8 bars) " + getSectionsJson() + "\n"
+         + "ALERTS (newest first)\n" + (alerts.isEmpty() ? juce::String ("(none)") : alerts.joinIntoString ("\n"));
 }
 
 juce::String MixSightProcessor::handleLinkRequest (const juce::String& json)

@@ -1,5 +1,6 @@
 // Tests for the in-plugin AI chat: stream-json parsing, markdown cleanup,
 // settings.json permission rule, and a full turn against a fake agy executable.
+#include "dsp/Language.h"
 #include "AiChat.h"
 #include <cstdlib>
 #include <iostream>
@@ -106,8 +107,13 @@ int main (int argc, char** argv)
         CHECK (allText (c, AiChat::Message::Role::error).isEmpty());
         CHECK (c.getConversationId() == "conv-1");
 
+        CHECK (ai.contains ("[lang sk]"));
+        kmf::setLanguage (kmf::Language::en);
         CHECK (c.send ("Druha otazka"));
         CHECK (waitIdle (c));
+        CHECK (allText (c, AiChat::Message::Role::ai).contains ("[lang en]"));    // also when switched mid-chat
+        CHECK (AiChat::describeTool ("capture_audio", {}).startsWith ("Recording"));
+        kmf::setLanguage (kmf::Language::sk);
         CHECK (c.getConversationId() == "conv-1-next");     // second turn passed --conversation conv-1
 
         CHECK (c.send ("FAIL please"));

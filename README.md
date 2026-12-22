@@ -1,4 +1,4 @@
-# MixSight – prototyp v0.5
+# MixSight – prototyp v0.6
 
 VST3 plugin na master, ktorý počas prehrávania meria mix a hlási, na čo sa zamerať.
 Zvuk len počúva, nič na ňom nemení.
@@ -21,14 +21,16 @@ Meranie sa začína vždy znova, keď v DAW stlačíš Play – od miesta, odkia
 Každých 8 taktov plugin uloží súhrn úseku (JSON); to je podklad pre AI vrstvu v ďalšom kroku.
 
 ## Inštalácia
-Návod pre používateľov je v `NAVOD.md`: spusti `MixSight-Setup-<verzia>.exe` z
+Návod pre používateľov je v `NAVOD.md` (English: `GUIDE.md`): spusti `MixSight-Setup-<verzia>.exe` z
 [Releases](https://github.com/miroslavlacek/keeco-mix-feedback/releases/latest). Zmeny sú v `CHANGELOG.md`.
 
 ## Vydanie novej verzie
-1. Zvýš `VERSION` v `CMakeLists.txt` (`project(MixSight VERSION x.y.z …)`) a dopíš sekciu `## x.y.z` do `CHANGELOG.md`.
+1. Zvýš `VERSION` v `CMakeLists.txt` (`project(MixSight VERSION x.y.z …)`) a dopíš sekciu `## x.y.z` do `CHANGELOG.md`
+   (najprv po slovensky, potom pod `### English` po anglicky – plugin ukáže len zvolený jazyk).
 2. Commit, potom tag: `git tag vx.y.z && git push --tags`.
 3. GitHub Actions zostaví plugin, otestuje ho a vytvorí **Release** s inštalátorom
-   (`MixSight-Setup-x.y.z.exe`) a balíkom aktualizácie (`MixSight-update-x.y.z.zip` + `.sha256`).
+   (`MixSight-Setup-x.y.z.exe`), samostatnou aktualizáciou (`MixSight-Update-x.y.z.exe`) a balíkom pre
+   aktualizáciu z pluginu (`MixSight-update-x.y.z.zip` + `.sha256`).
    Pluginy používateľov ho nájdú a ponúknu aktualizáciu.
 
 ## Zostavenie na vlastnom PC
@@ -58,7 +60,8 @@ Nastavenie prepojenia s aplikáciou Claude je v `CLAUDE-SETUP.md`. Bez neho fung
 - `gemini/GEMINI.md` – pokyny pre Gemini (inštalátor ho dá do priečinka pluginu)
 - `Source/Updater.*` – aktualizácie z GitHub Releases
 - `Source/AiSetup.*` – nájdenie/pripojenie Antigravity, povolenie nástrojov
-- `installer/MixSight.iss` – inštalátor (Inno Setup)
+- `installer/MixSight.iss` – inštalátor (Inno Setup); s `/DUpdateOnly` vznikne iba aktualizačný exe
+- `Source/dsp/Language.h`, `Source/Lang.h` – jazyk: `tr ("slovensky", "english")`, oba texty sú vedľa seba v kóde
 - `Source/AiChat.cpp`, `Source/ProcessRunner.h` – chat v okne pluginu (spúšťa `agy -p` na pozadí)
 - `tests/dsp_tests.cpp` – testy meraní (hlasitosť podľa EBU testovacích signálov, true peak, korelácia, takty, referencia)
 - Prahy pravidiel sú v `MixAnalyzer::Thresholds` – sú to východiskové hodnoty, dolaď ich podľa ucha.

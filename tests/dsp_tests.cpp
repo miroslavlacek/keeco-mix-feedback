@@ -261,5 +261,28 @@ int main (int argc, char** argv)
     }
 
     std::printf ("\n%s (%d failures)\n", failures == 0 ? "ALL TESTS PASSED" : "SOME TESTS FAILED", failures);
+    // English UI: alert texts and band names switch, the default stays Slovak.
+    {
+        setLanguage (Language::en);
+        MixAnalyzer an; an.prepare (48000);
+        Transport t; t.isPlaying = true;
+        std::vector<float> L (480), R (480);
+        for (int i = 0; i < 480; ++i) { L[(size_t) i] = 1.2f * (float) std::sin (i * 0.13); R[(size_t) i] = -L[(size_t) i]; }
+        bool clip = false, phase = false;
+        for (int b = 0; b < 500; ++b)
+        {
+            an.process (L.data(), R.data(), 480, t);
+            Alert al; while (an.popAlert (al))
+            {
+                clip  = clip  || std::string (al.text).find ("the signal is clipping") != std::string::npos;
+                phase = phase || std::string (al.text).find ("Negative correlation") != std::string::npos;
+            }
+        }
+        check (clip && phase, "English alerts", clip + phase, 2);
+        check (std::string (BandMeter::bandName (1)) == "Bass 60–250 Hz", "English band name", 1, 1);
+        setLanguage (Language::sk);
+        check (std::string (BandMeter::bandName (1)) == "Bas 60–250 Hz", "Slovak band name", 1, 1);
+    }
+
     return failures == 0 ? 0 : 1;
 }

@@ -91,7 +91,7 @@ struct SectionSummary
                       + ",\"mode\":\"" + (premaster ? "premaster" : "master") + "\",\"bands\":{";
         for (int i = 0; i < BandMeter::numBands; ++i)
         {
-            s += std::string (i ? "," : "") + "\"" + BandMeter::bandNames[i] + "\":{\"balanceDb\":" + n (balanceDb[(size_t) i]);
+            s += std::string (i ? "," : "") + "\"" + BandMeter::bandName (i) + "\":{\"balanceDb\":" + n (balanceDb[(size_t) i]);
             if (hasReference) s += ",\"deltaToReferenceDb\":" + n (deltaToReferenceDb[(size_t) i]);
             s += "}";
         }
@@ -301,12 +301,14 @@ private:
 
         if (tpMaxDb > th.truePeakClipDb && ! tpClipped)
         {
-            std::snprintf (msg, sizeof msg, "True peak %+.1f dBTP – signál clipuje. Zníž ceiling limitera aspoň na -1 dBTP.", tpMaxDb);
+            std::snprintf (msg, sizeof msg, pick ("True peak %+.1f dBTP – signál clipuje. Zníž ceiling limitera aspoň na -1 dBTP.",
+                           "True peak %+.1f dBTP – the signal is clipping. Lower the limiter ceiling to at least -1 dBTP."), tpMaxDb);
             post (Severity::problem, sec, msg); tpClipped = tpWarned = true;
         }
         else if (tpDb > th.truePeakWarnDb && ! tpWarned)
         {
-            std::snprintf (msg, sizeof msg, "True peak %+.1f dBTP je nad -1 dBTP. Pri konverzii do MP3/AAC môže skresliť.", tpDb);
+            std::snprintf (msg, sizeof msg, pick ("True peak %+.1f dBTP je nad -1 dBTP. Pri konverzii do MP3/AAC môže skresliť.",
+                           "True peak %+.1f dBTP is above -1 dBTP. It may distort when converted to MP3/AAC."), tpDb);
             post (Severity::warning, sec, msg); tpWarned = true;
         }
 
@@ -318,9 +320,11 @@ private:
             if (! psrWarned && sec - psrLowSince >= th.psrHoldSec)
             {
                 if (pre)
-                    std::snprintf (msg, sizeof msg, "PSR %.1f dB už %.0f s – na premaster je to priveľa kompresie/limitingu. Nechaj masteringu dynamiku (PSR aspoň 8 dB).", psr, sec - psrLowSince);
+                    std::snprintf (msg, sizeof msg, pick ("PSR %.1f dB už %.0f s – na premaster je to priveľa kompresie/limitingu. Nechaj masteringu dynamiku (PSR aspoň 8 dB).",
+                           "PSR %.1f dB for %.0f s – too much compression/limiting for a premaster. Leave dynamics for mastering (PSR at least 8 dB)."), psr, sec - psrLowSince);
                 else
-                    std::snprintf (msg, sizeof msg, "PSR %.1f dB už %.0f s – táto časť je silno stlačená, tranzienty sa strácajú.", psr, sec - psrLowSince);
+                    std::snprintf (msg, sizeof msg, pick ("PSR %.1f dB už %.0f s – táto časť je silno stlačená, tranzienty sa strácajú.",
+                           "PSR %.1f dB for %.0f s – this part is heavily compressed and transients are getting lost."), psr, sec - psrLowSince);
                 post (Severity::warning, sec, msg); psrWarned = true;
             }
         }
@@ -331,7 +335,8 @@ private:
             if (bassBadSince < 0) bassBadSince = sec;
             if (! bassWarned && sec - bassBadSince >= th.bassHoldSec)
             {
-                std::snprintf (msg, sizeof msg, "Bas pod 120 Hz nie je mono (korelácia %.2f). Daj sub a bas do mona.", snap.bassCorrelation);
+                std::snprintf (msg, sizeof msg, pick ("Bas pod 120 Hz nie je mono (korelácia %.2f). Daj sub a bas do mona.",
+                           "Bass below 120 Hz is not mono (correlation %.2f). Make the sub and bass mono."), snap.bassCorrelation);
                 post (Severity::warning, sec, msg); bassWarned = true;
             }
         }
@@ -339,7 +344,8 @@ private:
 
         if (snap.correlation < th.phaseCorrMin && ! phaseWarned)
         {
-            std::snprintf (msg, sizeof msg, "Záporná korelácia (%.2f) – fázový problém, v mone sa časť mixu vyruší.", snap.correlation);
+            std::snprintf (msg, sizeof msg, pick ("Záporná korelácia (%.2f) – fázový problém, v mone sa časť mixu vyruší.",
+                           "Negative correlation (%.2f) – phase problem, part of the mix cancels out in mono."), snap.correlation);
             post (Severity::problem, sec, msg); phaseWarned = true;
         }
         else if (snap.correlation > 0.2) phaseWarned = false;
@@ -387,7 +393,8 @@ private:
                 && out.shortTermLufs >= prevSectionLufs + thresholds.widthLouderLu)
             {
                 char msg[256];
-                std::snprintf (msg, sizeof msg, "Od t. %d je mix takmer mono (šírka %.0f %%), predchádzajúca časť mala %.0f %%. Drop môže pôsobiť menší ako breakdown – ak to nie je zámer, skontroluj, či sa niečo nemonuje.",
+                std::snprintf (msg, sizeof msg, pick ("Od t. %d je mix takmer mono (šírka %.0f %%), predchádzajúca časť mala %.0f %%. Drop môže pôsobiť menší ako breakdown – ak to nie je zámer, skontroluj, či sa niečo nemonuje.",
+                           "From bar %d the mix is almost mono (width %.0f %%); the part before had %.0f %%. The drop may feel smaller than the breakdown – if that is not intended, check whether something is being summed to mono."),
                                out.fromBar, out.width * 100.0, prevSectionWidth * 100.0);
                 post (Severity::info, sec, msg, out.fromBar);
             }
@@ -401,8 +408,9 @@ private:
                     if (std::abs (d) >= thresholds.bandDeltaDb)
                     {
                         char msg[256];
-                        std::snprintf (msg, sizeof msg, "%s je o %+.1f dB %s referenciou (celý úsek).", BandMeter::bandNames[i],
-                                       d, d > 0 ? "nad" : "pod");
+                        std::snprintf (msg, sizeof msg, pick ("%s je o %+.1f dB %s referenciou (celý úsek).",
+                           "%s: %+.1f dB, %s the reference (whole section)."), BandMeter::bandName (i),
+                                       d, d > 0 ? pick ("nad", "above") : pick ("pod", "below"));
                         post (Severity::info, sec, msg, out.fromBar);
                     }
                 }

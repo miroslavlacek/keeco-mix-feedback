@@ -3,6 +3,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <cmath>
+#include "dsp/Language.h"
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter();
 
@@ -78,7 +79,7 @@ int main (int argc, char** argv)
     auto stop = [&] { host.playing = false; proc->processBlock (buf, midi); juce::MessageManager::getInstance()->runDispatchLoopUntil (100); };
 
     // 1. Learn a reference through the UI.
-    auto* learn = findButton (*ed, juce::String::fromUTF8 ("Naučiť referenciu"));
+    auto* learn = findButton (*ed, juce::String::fromUTF8 (kmf::pick ("Naučiť referenciu", "Learn reference")));
     if (learn == nullptr) { std::puts ("learn button not found"); return 1; }
     learn->triggerClick(); juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
     play (14.0, 0, 1);

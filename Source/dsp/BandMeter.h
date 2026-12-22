@@ -1,4 +1,5 @@
 #pragma once
+#include "Language.h"
 #include "Biquad.h"
 #include <array>
 #include <cmath>
@@ -13,8 +14,12 @@ class BandMeter
 public:
     static constexpr int numBands = 5;
     static constexpr std::array<double, numBands - 1> crossovers { 60.0, 250.0, 500.0, 4000.0 };
-    static constexpr const char* bandNames[numBands] { "Sub 20–60 Hz", "Bas 60–250 Hz", "Nízke stredy 250–500 Hz",
-                                                       "Stredy 0,5–4 kHz", "Výšky 4 kHz+" };
+    static const char* bandName (int i) noexcept
+    {
+        static constexpr const char* sk[numBands] { "Sub 20–60 Hz", "Bas 60–250 Hz", "Nízke stredy 250–500 Hz", "Stredy 0,5–4 kHz", "Výšky 4 kHz+" };
+        static constexpr const char* en[numBands] { "Sub 20–60 Hz", "Bass 60–250 Hz", "Low mids 250–500 Hz", "Mids 0.5–4 kHz", "Highs 4 kHz+" };
+        return pick (sk[i], en[i]);
+    }
     static constexpr double monoBassFreq = 120.0;
 
     void prepare (double fs)

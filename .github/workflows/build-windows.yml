@@ -1,6 +1,7 @@
 # Builds MixSight on Windows, runs all tests and packages it.
 # - every push: artifact "MixSight-Windows" (installer + update package)
-# - tag vX.Y.Z:  GitHub Release with MixSight-Setup-X.Y.Z.exe, MixSight-update-X.Y.Z.zip (+ .sha256)
+# - tag vX.Y.Z:  GitHub Release with MixSight-Setup-X.Y.Z.exe (full), MixSight-Update-X.Y.Z.exe (update only)
+#   and MixSight-update-X.Y.Z.zip (+ .sha256), which the plugin downloads for its own updates
 name: Build Windows VST3
 
 on:
@@ -60,7 +61,7 @@ jobs:
           Copy-Item 'build\MixSightBridge_artefacts\Release\MixSightBridge.exe' $dist
           Copy-Item 'build\MixSightHelper_artefacts\Release\MixSightHelper.exe' $dist
           Copy-Item 'gemini\GEMINI.md' $dist
-          Copy-Item 'NAVOD.md' $dist
+          Copy-Item 'NAVOD.md', 'GUIDE.md' $dist
           # update package: same layout as the install folder
           $zip = "dist\MixSight-update-$v.zip"
           Compress-Archive -Path "$dist\*" -DestinationPath $zip -Force
@@ -70,8 +71,10 @@ jobs:
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
           & $iscc /Qp "/DMyVersion=$v" "/DDist=$PWD\dist\MixSight" "/O$PWD\dist" installer\MixSight.iss
-          if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
-          Copy-Item NAVOD.md, CLAUDE-SETUP.md dist
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed (setup)" }
+          & $iscc /Qp /DUpdateOnly "/DMyVersion=$v" "/DDist=$PWD\dist\MixSight" "/O$PWD\dist" installer\MixSight.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed (update)" }
+          Copy-Item NAVOD.md, GUIDE.md, CLAUDE-SETUP.md dist
           Get-ChildItem dist
 
       - name: Helper smoke test
@@ -93,15 +96,49 @@ jobs:
             if ($names -notcontains $need) { throw "missing in update zip: $need" }
           }
 
+      - name: Installer tests (real silent installs)
+        shell: pwsh
+        run: |
+          $v = '${{ steps.ver.outputs.version }}'
+          $app = "$env:CommonProgramFiles\VST3\MixSight"
+          $dll = "$app\MixSight.vst3\Contents\x86_64-win\MixSight.vst3"
+          $lang = "$env:APPDATA\MixSight\language.txt"
+          function Run($exe, $more) {
+            $p = Start-Process $exe -ArgumentList (@('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') + $more) -Wait -PassThru
+            return $p.ExitCode
+          }
+          function Check($ok, $what) { if (-not $ok) { throw "FAILED: $what" }; "ok   $what" }
+          $setup = "dist\MixSight-Setup-$v.exe"; $update = "dist\MixSight-Update-$v.exe"
+
+          Check ((Run $update @()) -ne 0 -and -not (Test-Path $dll)) 'update refuses when MixSight is not installed'
+
+          Check ((Run $setup @('/LANG=en','/TASKS=""')) -eq 0) 'full setup runs'
+          Check ((Test-Path $dll) -and (Test-Path "$app\MixSightBridge.exe") -and (Test-Path "$app\GUIDE.md")) 'files installed'
+          Check ((Get-Content $lang -Raw).Trim() -eq 'en') 'setup language is passed to the plugin'
+
+          # the plugin is loaded, like in a running DAW: Windows locks the DLL, the update must still get through
+          $lib = [System.Runtime.InteropServices.NativeLibrary]::Load($dll)
+          $code = Run $update @('/LANG=sk')
+          Check ($code -eq 0) 'update runs while the plugin is loaded'
+          Check ((Test-Path $dll) -and (Test-Path "$dll.old-1")) 'loaded plugin was moved aside and replaced'
+          [System.Runtime.InteropServices.NativeLibrary]::Free($lib)
+          Check ((Get-Content $lang -Raw).Trim() -eq 'en') 'update keeps the chosen language'
+
+          Check ((Run "$app\unins000.exe" @()) -eq 0) 'uninstall runs'
+          Start-Sleep -Seconds 3
+          Check (-not (Test-Path $dll)) 'uninstall removes the plugin'
+
       - name: Upload
         uses: actions/upload-artifact@v4
         with:
           name: MixSight-Windows
           path: |
             dist/MixSight-Setup-*.exe
+            dist/MixSight-Update-*.exe
             dist/MixSight-update-*.zip
             dist/MixSight-update-*.zip.sha256
             dist/NAVOD.md
+            dist/GUIDE.md
             dist/CLAUDE-SETUP.md
 
       - name: Release notes
@@ -112,7 +149,7 @@ jobs:
           $text = Get-Content CHANGELOG.md -Raw -Encoding utf8
           $m = [regex]::Match($text, "(?ms)^## $([regex]::Escape($v))\s*\r?\n(.*?)(?=^## |\z)")
           $notes = if ($m.Success) { $m.Groups[1].Value.Trim() } else { "MixSight $v" }
-          $notes += "`n`n**Nová inštalácia:** stiahni MixSight-Setup-$v.exe a spusti ho (návod v NAVOD.md)."
+          $notes += "`n`n---`n**MixSight-Setup-$v.exe** – nová inštalácia / first installation`n**MixSight-Update-$v.exe** – iba aktualizácia už nainštalovaného pluginu / update of an installed plugin"
           $notes | Out-File -Encoding utf8 release-notes.md
 
       - name: Publish release
@@ -123,4 +160,4 @@ jobs:
         run: |
           $v = '${{ steps.ver.outputs.version }}'
           gh release create "v$v" --title "MixSight $v" --notes-file release-notes.md `
-            "dist/MixSight-Setup-$v.exe" "dist/MixSight-update-$v.zip" "dist/MixSight-update-$v.zip.sha256"
+            "dist/MixSight-Setup-$v.exe" "dist/MixSight-Update-$v.exe" "dist/MixSight-update-$v.zip" "dist/MixSight-update-$v.zip.sha256"

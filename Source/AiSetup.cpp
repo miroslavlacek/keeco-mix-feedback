@@ -1,5 +1,6 @@
 #include "AiSetup.h"
 #include "AppPaths.h"
+#include "Lang.h"
 #include "ProcessRunner.h"
 #if JUCE_WINDOWS
  #include <wincred.h>
@@ -105,7 +106,7 @@ bool allowTools (const juce::String& serverName, juce::String& error)
     {
         const auto res = juce::JSON::parse (file.loadFileAsString(), root);
         if (res.failed() || root.getDynamicObject() == nullptr)
-            { error = juce::String::fromUTF8 ("settings.json sa nedá prečítať (") + res.getErrorMessage() + juce::String::fromUTF8 ("), nemením ho."); return false; }
+            { error = mixsight::tr ("settings.json sa nedá prečítať (", "settings.json cannot be read (") + res.getErrorMessage() + mixsight::tr ("), nemením ho.", "), leaving it unchanged."); return false; }
     }
     else
         root = juce::var (new juce::DynamicObject());
@@ -124,7 +125,7 @@ bool allowTools (const juce::String& serverName, juce::String& error)
     file.getParentDirectory().createDirectory();
     if (file.existsAsFile()) file.copyFileTo (file.getSiblingFile ("settings.json.bak"));
     if (! file.replaceWithText (juce::JSON::toString (root)))
-        { error = juce::String::fromUTF8 ("Nepodarilo sa zapísať ") + file.getFullPathName(); return false; }
+        { error = mixsight::tr ("Nepodarilo sa zapísať ", "Could not write ") + file.getFullPathName(); return false; }
     return true;
 }
 
@@ -196,7 +197,7 @@ bool signInAndWait (const juce::File& agy, const juce::File& workspace, int time
     if (job != nullptr) { TerminateJobObject (job, 0); CloseHandle (job); }
     else TerminateProcess (pi.hProcess, 0);
     CloseHandle (pi.hProcess);
-    if (! ok && error.isEmpty()) error = juce::String::fromUTF8 ("Prihlásenie sa nedokončilo.");
+    if (! ok && error.isEmpty()) error = mixsight::tr ("Prihlásenie sa nedokončilo.", "The sign-in was not completed.");
     return ok;
    #else
     juce::ignoreUnused (workspace, timeoutSeconds, shouldStop);
@@ -213,7 +214,8 @@ bool openAgyInstaller (juce::String& error)
     std::string err;
     const bool ok = kmf::ProcessRunner::launchInNewConsole (
         { ps.getFullPathName().toStdString(), "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
-          "irm https://antigravity.google/cli/install.ps1 | iex; Write-Host ''; Write-Host 'Hotovo - toto okno mozes zavriet.'; Read-Host" },
+          "irm https://antigravity.google/cli/install.ps1 | iex; Write-Host ''; Write-Host '"
+              + std::string (kmf::pick ("Hotovo - toto okno mozes zavriet.", "Done - you can close this window.")) + "'; Read-Host" },
         juce::File::getSpecialLocation (juce::File::userHomeDirectory).getFullPathName().toStdString(), err);
     error = err;
     return ok;
