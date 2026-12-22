@@ -141,7 +141,9 @@ void Updater::checkNow()
 
 void Updater::downloadAndInstall()
 {
-    if (isThreadRunning() || state.load() != State::available) return;
+    if (state.load() != State::available) return;
+    waitForThreadToExit (3000);              // the check has its result but its thread may still be closing
+    if (isThreadRunning()) return;
     job = Job::install;
     state = State::downloading;
     progress = 0.0f;
