@@ -2,6 +2,7 @@
 #include "AiSetup.h"
 #include "AppPaths.h"
 #include "Lang.h"
+#include <juce_audio_processors/juce_audio_processors.h>
 
 namespace
 {
@@ -31,6 +32,7 @@ juce::Font monoFont (float size, bool bold = false)
 juce::String fmt (double v, int decimals = 1, bool sign = false)
 {
     if (v <= -150.0) return "--";
+    if (std::abs (v) < 0.5 * std::pow (10.0, -decimals)) v = 0.0;      // no "-0.0"
     auto s = juce::String (v, decimals);
     return (sign && v > 0) ? "+" + s : s;
 }
@@ -74,11 +76,13 @@ enum HelpKey
     hSpectrum, hLegendAvg, hLegendLive, hLegendPeak, hLegendRef, hSpecMode,
     hBandSub, hBandBass, hBandLowMid, hBandMid, hBandHigh,
     hMode, hReference, hRefName, hLearn, hClear, hTabs, hCopy, hAllow, hNewChat, hChat,
-    hAccount, hGenre, hUpdate, hLanguage,
+    hAccount, hGenre, hUpdate, hLanguage, hOverview, hSaveVersion, hCompare, hReport,
     hNumKeys
 };
 
 struct HelpText { const char* title; const char* body; };
+
+constexpr int fromFileId = 100000;      // "From a file…" in the reference list
 
 const HelpText helpTextsSk[hNumKeys] =
 {
@@ -106,19 +110,23 @@ const HelpText helpTextsSk[hNumKeys] =
     { "Stredy 0,5–4 kHz", "Väčšina nástrojov, snare a vokály; tu je ucho najcitlivejšie. Priveľa = tvrdé a unavujúce, primálo = zvuk je vzadu." },
     { "Výšky 4 kHz+", "Hi-haty, vzduch a iskra. Primálo = tupé, priveľa = ostré a syčivé. V intre bez hi-hatov je prirodzene nízko." },
     { "Premaster / Master", "Premaster = mix pôjde ešte na mastering: plugin hlasitosť nehodnotí, sleduje rezervu a dynamiku. Master = hotový track, posudzuje aj hlasitosť." },
-    { "Referencia", "Vyber uložený referenčný track. Plugin potom porovnáva pásma a spektrum tvojho mixu s ním – najistejší spôsob, ako posúdiť vyváženie." },
+    { "Referencia", "Vyber uložený referenčný track. Plugin s ním porovnáva pásma a spektrum tvojho mixu. Novú referenciu pridáš najrýchlejšie tak, že do okna potiahneš súbor WAV alebo MP3." },
     { "Názov referencie", "Sem napíš názov, pod ktorým sa nová referencia uloží (napr. meno tracku). Ak necháš prázdne, použije sa dátum." },
     { "Naučiť referenciu", "Daj na master hotový track, ktorý sa ti páči, stlač tlačidlo, pusti ho aspoň 30 s (ideálne drop) a stlač „Ukončiť a uložiť“. Plugin si zapamätá jeho vyváženie." },
     { "Vymazať", "Vymaže postrehy a súhrny úsekov v okne pluginu. Merania bežia ďalej." },
-    { "Postrehy / AI chat", "Postrehy = upozornenia pluginu s číslom taktu. AI chat = otázky pre Gemini, ktoré vidí merania a vie si vypočuť takty, ktoré práve hrali." },
+    { "Postrehy / Prehľad / AI chat", "Postrehy = upozornenia pluginu s číslom taktu. Prehľad = celý track na jeden pohľad a porovnanie verzií. AI chat = otázky pre Gemini, ktoré vidí merania a vie si vypočuť takty, ktoré práve hrali." },
     { "Kopírovať súhrny", "Skopíruje štatistiky po 8 taktoch (JSON) do schránky, aby si ich mohol vložiť do iného chatu s AI." },
     { "Nastavenie AI", "Ďalší krok, ktorý chýba, aby AI chat fungoval: nainštalovať Antigravity, pripojiť ho k pluginu, povoliť nástroje pluginu alebo sa prihlásiť cez Google." },
     { "Nový rozhovor", "Začne nový rozhovor s AI – zabudne predchádzajúce otázky. Hodí sa pri inom tracku." },
     { "AI chat", "Napíš otázku a stlač Enter. AI dostane aktuálne merania, pri otázkach na zvuk si nahrá a vypočuje takty. Počúvať sa dajú len takty, ktoré v tomto prehrávaní zazneli." },
     { "Účet Google", "Otvorí okno Antigravity na prihlásenie do Gemini cez Google účet. Na zmenu účtu v ňom napíš /logout a prihlás sa znova; okno zavrieš príkazom /quit." },
-    { "Žáner", "Napíš, na akom žánri pracuješ (napr. minimal deep DnB, techno, lo-fi). AI podľa toho hodnotí – čo je v jednom žánri chyba, môže byť v inom zámer." },
+    { "Žáner", "Napíš, na akom žánri pracuješ (napr. minimal deep DnB, techno, lo-fi). Podľa neho sa nastavia limity upozornení (vidíš ich v paneli Dynamika) a hodnotí aj AI – čo je v jednom žánri chyba, môže byť v inom zámer." },
     { "Aktualizácia", "Na GitHube je novšia verzia MixSight. Po kliknutí uvidíš, čo je nové, a po potvrdení sa stiahne a nainštaluje. Nová verzia sa načíta po reštarte DAW." },
     { "Jazyk / Language", "Prepne plugin do angličtiny. V zvolenom jazyku potom odpovedá aj AI. Postrehy, ktoré už sú vypísané, ostanú v pôvodnom jazyku." },
+    { "Prehľad tracku", "Každý stĺpec je 8 taktov, každý riadok jedna vlastnosť. Hneď vidíš, kde je track hlasnejší, užší alebo má viac basov. Prejdi po stĺpcoch a dole uvidíš presné hodnoty." },
+    { "Uložiť verziu", "Zapamätá si celý prehratý track ako „Mix 1“, „Mix 2“… Po úpravách ho prehraj znova a porovnaj. Verzie sa ukladajú do projektu v DAW, preto projekt potom ulož." },
+    { "Porovnať s verziou", "Tabuľka ukáže rozdiel oproti uloženej verzii na rovnakých taktoch: oranžová = teraz viac, modrá = teraz menej. O rozdieloch vie aj AI chat." },
+    { "Nahlásiť problém", "Pripraví správu s verziou pluginu, DAW a systémom. Pred odoslaním ju celú uvidíš. Neobsahuje zvuk, merania ani názvy tvojich súborov." },
 };
 
 const HelpText helpTextsEn[hNumKeys] =
@@ -147,19 +155,23 @@ const HelpText helpTextsEn[hNumKeys] =
     { "Mids 0.5–4 kHz", "Most instruments, snare and vocals; the ear is most sensitive here. Too much = hard and tiring, too little = the sound sits too far back." },
     { "Highs 4 kHz+", "Hi-hats, air and sparkle. Too little = dull, too much = sharp and hissy. Naturally low in an intro without hi-hats." },
     { "Premaster / Master", "Premaster = the mix still goes to mastering: the plugin does not judge loudness, it watches headroom and dynamics. Master = finished track, loudness is judged too." },
-    { "Reference", "Pick a saved reference track. The plugin then compares the bands and spectrum of your mix with it – the most reliable way to judge balance." },
+    { "Reference", "Pick a saved reference track. The plugin compares the bands and spectrum of your mix with it. The quickest way to add a new one: drag a WAV or MP3 file into the window." },
     { "Reference name", "Type the name the new reference is saved under (e.g. the track title). If you leave it empty, the date is used." },
     { "Learn reference", "Put a finished track you like on the master, press the button, play it for at least 30 s (ideally the drop) and press “Finish and save”. The plugin remembers its balance." },
     { "Clear", "Clears the insights listed in the plugin window. Measuring continues." },
-    { "Insights / AI chat", "Insights = the plugin's notes with bar numbers. AI chat = questions for Gemini, which sees the measurements and can listen to the bars that have just played." },
+    { "Insights / Overview / AI chat", "Insights = the plugin's notes with bar numbers. Overview = the whole track at a glance and version comparison. AI chat = questions for Gemini, which sees the measurements and can listen to the bars that have just played." },
     { "Copy summaries", "Copies the statistics for every 8 bars (JSON) to the clipboard, so you can paste them into another AI chat." },
     { "AI setup", "The next step still missing before the AI chat works: install Antigravity, connect it to the plugin, allow the plugin's tools, or sign in with Google." },
     { "New chat", "Starts a new conversation with the AI – it forgets earlier questions. Useful when you move to another track." },
     { "AI chat", "Type a question and press Enter. The AI gets the current measurements and, for questions about sound, records and listens to bars. Only bars heard in this playback are available." },
     { "Google account", "Opens the Antigravity window to sign in to Gemini with a Google account. To switch accounts type /logout there and sign in again; close the window with /quit." },
-    { "Genre", "Type the genre you are working on (e.g. minimal deep DnB, techno, lo-fi). The AI judges accordingly – a mistake in one genre can be intentional in another." },
+    { "Genre", "Type the genre you are working on (e.g. minimal deep DnB, techno, lo-fi). It sets the limits of the alerts (shown in the Dynamics panel) and the AI judges by it too – a mistake in one genre can be intentional in another." },
     { "Update", "A newer version of MixSight is on GitHub. Click to see what is new; once you confirm, it is downloaded and installed. The new version loads after you restart the DAW." },
     { "Language / Jazyk", "Switches the plugin to Slovak. The AI then answers in the chosen language too. Insights that are already listed stay in their original language." },
+    { "Track overview", "Each column is 8 bars, each row one property. You see at a glance where the track is louder, narrower or has more bass. Move over the columns for exact values below." },
+    { "Save version", "Remembers the whole playback as “Mix 1”, “Mix 2”… Make changes, play it again and compare. Versions are stored in the DAW project, so save the project afterwards." },
+    { "Compare with a version", "The table shows the difference from the saved version over the same bars: orange = more now, blue = less now. The AI chat knows about the differences too." },
+    { "Report a problem", "Prepares a message with the plugin version, DAW and system. You see all of it before anything is sent. It contains no audio, measurements or names of your files." },
 };
 
 const HelpText& helpText (int key)
@@ -234,15 +246,16 @@ MixSightEditor::MixSightEditor (MixSightProcessor& p)
     refreshReferenceList();
 
     // ---- AI chat
-    for (auto* b : { &tabInsights, &tabChat })
+    for (auto* b : { &tabInsights, &tabOverview, &tabChat })
     {
         styleButton (*b);
         b->setClickingTogglesState (true);
         b->setRadioGroupId (2);
     }
     tabInsights.setToggleState (true, juce::dontSendNotification);
-    tabInsights.onClick = [this] { showTab (false); };
-    tabChat.onClick     = [this] { showTab (true); };
+    tabInsights.onClick = [this] { showTab (Tab::insights); };
+    tabOverview.onClick = [this] { showTab (Tab::overview); };
+    tabChat.onClick     = [this] { showTab (Tab::chat); };
 
     chatView.setMultiLine (true, true);
     chatView.setReadOnly (true);
@@ -287,6 +300,25 @@ MixSightEditor::MixSightEditor (MixSightProcessor& p)
                      (juce::Component*) &allowButton, (juce::Component*) &accountButton })
         c->setVisible (false);
 
+    // ---- overview, versions, problem report
+    styleButton (reportButton);        reportButton.onClick = [this] { onReportProblem(); };
+    styleButton (saveVersionButton);
+    saveVersionButton.onClick = [this]
+    {
+        const auto name = proc.saveVersion();
+        proc.addNote (name.isNotEmpty() ? tr ("Uložené: ", "Saved: ") + name + tr (". Ulož aj projekt v DAW.", ". Save the DAW project too.")
+                                        : tr ("Najprv prehraj aspoň 8 taktov, potom sa dá verzia uložiť.", "Play at least 8 bars first, then the version can be saved."));
+        refreshVersionList();
+    };
+    styleButton (deleteVersionButton);
+    deleteVersionButton.onClick = [this] { proc.deleteVersion (proc.getCompareIndex()); refreshVersionList(); };
+    compareBox.setColour (juce::ComboBox::backgroundColourId, col::tile);
+    compareBox.setColour (juce::ComboBox::textColourId, col::text);
+    compareBox.setColour (juce::ComboBox::outlineColourId, col::border);
+    compareBox.onChange = [this] { proc.setCompareIndex (compareBox.getSelectedId() - 2); refreshVersionList(); };
+    addChildComponent (compareBox);
+    referenceListShown = proc.getReferenceListVersion();
+
     // ---- updates
     styleButton (updateButton);
     updateButton.setColour (juce::TextButton::buttonColourId, col::accent.withAlpha (0.18f));
@@ -298,6 +330,7 @@ MixSightEditor::MixSightEditor (MixSightProcessor& p)
     if (updatedNote.isNotEmpty()) proc.addNote (updatedNote);
 
     applyLanguage();
+    showTab (Tab::insights);
     setResizable (true, true);
     setResizeLimits (980, 760, 2000, 1400);
     setSize (1180, 880);
@@ -315,7 +348,13 @@ void MixSightEditor::applyLanguage()
 {
     languageShown = (int) kmf::getLanguage();
     learnButton.setButtonText (learning ? tr ("Ukončiť a uložiť", "Finish and save") : tr ("Naučiť referenciu", "Learn reference"));
-    copyButton.setButtonText (tr ("Kopírovať súhrny (JSON)", "Copy summaries (JSON)"));
+    copyButton.setButtonText (tr ("Kopírovať JSON", "Copy JSON"));
+    tabChat.setButtonText ("AI chat");
+    tabOverview.setButtonText (tr ("Prehľad", "Overview"));
+    reportButton.setButtonText (tr ("Nahlásiť problém", "Report a problem"));
+    saveVersionButton.setButtonText (tr ("Uložiť verziu", "Save version"));
+    deleteVersionButton.setButtonText (tr ("Zmazať", "Delete"));
+    refreshVersionList();
     clearButton.setButtonText (tr ("Vymazať", "Clear"));
     tabInsights.setButtonText (tr ("Postrehy", "Insights"));
     newChatButton.setButtonText (tr ("Nový rozhovor", "New chat"));
@@ -361,7 +400,13 @@ void MixSightEditor::timerCallback()
 
     if (languageShown != (int) kmf::getLanguage()) applyLanguage();   // also when another instance switched it
 
-    if (chatTab)
+    if (referenceListShown != proc.getReferenceListVersion())
+    {
+        referenceListShown = proc.getReferenceListVersion();
+        refreshReferenceList();
+    }
+
+    if (tab == Tab::chat)
     {
         if (++setupRefreshTicks >= 60) { setupRefreshTicks = 0; proc.getAiChat().refreshSetup(); }   // every 2 s
         refreshChatView (false);
@@ -383,14 +428,39 @@ void MixSightEditor::refreshReferenceList()
     const auto names = ReferenceStore::listNames();
     for (int i = 0; i < names.size(); ++i)
         referenceBox.addItem (names[i], i + 2);
+    referenceBox.addSeparator();
+    referenceBox.addItem (tr ("Zo súboru…", "From a file…"), fromFileId);
 
     const auto current = juce::String::fromUTF8 (proc.getReference().profile.name.c_str());
     const int idx = proc.hasReference() ? names.indexOf (current) : -1;
     referenceBox.setSelectedId (idx >= 0 ? idx + 2 : 1, juce::dontSendNotification);
 }
 
+void MixSightEditor::chooseReferenceFile()
+{
+    chooser = std::make_unique<juce::FileChooser> (tr ("Vyber referenčný track", "Choose a reference track"), juce::File(), ReferenceImporter::wildcard());
+    juce::Component::SafePointer<MixSightEditor> safe (this);
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [safe] (const juce::FileChooser& c)
+    {
+        if (safe != nullptr && c.getResult().existsAsFile()) safe->proc.importReference (c.getResult());
+    });
+}
+
+bool MixSightEditor::isInterestedInFileDrag (const juce::StringArray& files)
+{
+    return files.size() == 1 && ! proc.isImporting() && ReferenceImporter::canOpen (files[0]);
+}
+
+void MixSightEditor::filesDropped (const juce::StringArray& files, int, int)
+{
+    dragOver = false;
+    if (files.size() == 1) proc.importReference (juce::File (files[0]));
+    repaint();
+}
+
 void MixSightEditor::onReferenceChosen()
 {
+    if (referenceBox.getSelectedId() == fromFileId) { refreshReferenceList(); chooseReferenceFile(); return; }
     if (referenceBox.getSelectedId() <= 1) { proc.clearReference(); return; }
     StoredReference r;
     if (ReferenceStore::load (referenceBox.getText(), r))
@@ -471,23 +541,43 @@ void MixSightEditor::resized()
     languageButton.setBounds (h.removeFromRight (34)); h.removeFromRight (8);
     clearButton.setBounds (h.removeFromRight (64)); h.removeFromRight (8);
     learnButton.setBounds (h.removeFromRight (130)); h.removeFromRight (8);
-    referenceName.setBounds (h.removeFromRight (98)); h.removeFromRight (8);
+    // Narrow window: the update button is more important than the name of a new reference.
+    const bool dropName = updateButton.isVisible() && getWidth() < 1180;
+    referenceName.setVisible (! dropName);
+    if (! dropName) { referenceName.setBounds (h.removeFromRight (98)); h.removeFromRight (8); }
     referenceBox.setBounds (h.removeFromRight (132)); h.removeFromRight (8);
     modeBox.setBounds (h.removeFromRight (112));     h.removeFromRight (10);
-    // logo 28 + 12 + title 128 + status 200 = 368 on the left
-    updateButton.setBounds (h.removeFromRight (juce::jmin (160, juce::jmax (0, h.getWidth() - 376))));
+    // On the left: logo 28 + 12 + title 128, then the status pill (at least 100) in whatever is left.
+    if (updateButton.isVisible())
+        { updateButton.setBounds (h.removeFromRight (juce::jlimit (0, 160, h.getWidth() - 168 - 100 - 8))); h.removeFromRight (8); }
+    statusWidth = juce::jlimit (0, 200, h.getWidth() - 168);
 
     auto alIn = alertsArea.reduced (16, 10);
     auto al = alIn.removeFromTop (22);
-    tabInsights.setBounds (al.removeFromLeft (92)); al.removeFromLeft (6);
-    tabChat.setBounds (al.removeFromLeft (92));     al.removeFromLeft (12);
-    auto chatRow = al;
-    copyButton.setBounds (al.removeFromRight (190));
-    newChatButton.setBounds (chatRow.removeFromRight (116)); chatRow.removeFromRight (8);
-    accountButton.setBounds (chatRow.removeFromRight (104)); chatRow.removeFromRight (8);
-    allowButton.setBounds (chatRow.removeFromRight (allowButton.isVisible() ? 200 : 0));
-    if (allowButton.isVisible()) chatRow.removeFromRight (8);
-    genreEditor.setBounds (chatRow.removeFromLeft (juce::jmin (200, chatRow.getWidth())));
+    for (auto* b : { &tabInsights, &tabOverview, &tabChat }) { b->setBounds (al.removeFromLeft (84)); al.removeFromLeft (6); }
+    al.removeFromLeft (6);
+    auto right = [&al] (juce::Component& c, int w)
+    {
+        if (! c.isVisible()) return;
+        c.setBounds (al.removeFromRight (juce::jmin (w, al.getWidth()))); al.removeFromRight (8);
+    };
+    if (tab == Tab::chat)
+    {
+        const bool roomy = ! allowButton.isVisible() || al.getWidth() >= 520;      // narrow: only the next setup step
+        newChatButton.setVisible (roomy); accountButton.setVisible (roomy);
+        right (newChatButton, 110); right (accountButton, 104); right (allowButton, 210);
+    }
+    else if (tab == Tab::overview)
+    {
+        right (deleteVersionButton, 70); right (compareBox, 200); right (saveVersionButton, 110);
+    }
+    else
+    {
+        right (reportButton, 124); right (copyButton, 110);
+    }
+    const bool genreFits = tab != Tab::overview && al.getWidth() >= 80;
+    genreEditor.setVisible (genreFits);
+    if (genreFits) genreEditor.setBounds (al.removeFromLeft (juce::jmin (200, al.getWidth())));
 
     alIn.removeFromTop (8);
     auto inputRow = alIn.removeFromBottom (30);
@@ -507,7 +597,9 @@ void MixSightEditor::paint (juce::Graphics& g)
     zoneOf (modeBox, hMode); zoneOf (referenceBox, hReference); zoneOf (referenceName, hRefName);
     zoneOf (languageButton, hLanguage); zoneOf (learnButton, hLearn); zoneOf (clearButton, hClear);
     zoneOf (modeStereo, hSpecMode); zoneOf (modeMid, hSpecMode); zoneOf (modeSide, hSpecMode);
-    zoneOf (tabInsights, hTabs); zoneOf (tabChat, hTabs); zoneOf (copyButton, hCopy);
+    zoneOf (tabInsights, hTabs); zoneOf (tabOverview, hTabs); zoneOf (reportButton, hReport);
+    zoneOf (saveVersionButton, hSaveVersion); zoneOf (compareBox, hCompare); zoneOf (deleteVersionButton, hCompare);
+    zoneOf (tabChat, hTabs); zoneOf (copyButton, hCopy);
     zoneOf (allowButton, hAllow); zoneOf (newChatButton, hNewChat);
     zoneOf (accountButton, hAccount); zoneOf (genreEditor, hGenre); zoneOf (updateButton, hUpdate);
     zoneOf (chatView, hChat); zoneOf (chatInput, hChat); zoneOf (sendButton, hChat);
@@ -518,13 +610,31 @@ void MixSightEditor::paint (juce::Graphics& g)
     paintStereo (g, stereoArea);
     paintSpectrum (g, spectrumArea);
     paintBands (g, bandsArea);
-    if (chatTab) paintChat (g, alertsArea); else paintAlerts (g, alertsArea);
+    if (tab == Tab::chat) paintChat (g, alertsArea);
+    else if (tab == Tab::overview) paintOverview (g, alertsArea);
+    else paintAlerts (g, alertsArea);
     paintHelp (g, helpArea);
+    if (proc.isImporting())
+    {
+        auto bar = headerArea.withTrimmedTop (headerArea.getHeight() - 4);
+        g.setColour (col::ref); g.fillRect (bar.withWidth (juce::roundToInt ((float) bar.getWidth() * proc.getImportProgress())));
+    }
+}
+
+void MixSightEditor::paintOverChildren (juce::Graphics& g)
+{
+    if (! dragOver) return;
+    g.fillAll (col::bg.withAlpha (0.8f));
+    g.setColour (col::ref); g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (12.0f), 12.0f, 2.0f);
+    g.setFont (uiFont (22.0f, true));
+    g.drawText (tr ("Pusti súbor sem – naučím sa ho ako referenciu", "Drop the file here to learn it as the reference"), getLocalBounds(), juce::Justification::centred);
 }
 
 void MixSightEditor::mouseMove (const juce::MouseEvent& e)
 {
     const auto pos = e.getEventRelativeTo (this).getPosition();
+    hoverColumn = tab == Tab::overview && gridColumns > 0 && gridArea.contains (pos)
+                ? juce::jlimit (0, gridColumns - 1, (pos.x - gridArea.getX()) * gridColumns / juce::jmax (1, gridArea.getWidth())) : -1;
     for (auto it = helpZones.rbegin(); it != helpZones.rend(); ++it)
         if (it->area.contains (pos))
         {
@@ -584,7 +694,7 @@ void MixSightEditor::paintHeader (juce::Graphics& g, juce::Rectangle<int> r)
     g.drawText ("by Keeco", titleArea.withTrimmedLeft (1), juce::Justification::topLeft);
 
     // Status pill
-    auto pill = in.removeFromLeft (200).withSizeKeepingCentre (200, 28);
+    auto pill = in.removeFromLeft (statusWidth).withSizeKeepingCentre (statusWidth, 28);
     addZone (pill, hStatus);
     const bool on = m.playing;
     g.setColour (learning ? juce::Colour (0xff12283a) : on ? juce::Colour (0xff1e2a1f) : col::tile);
@@ -593,7 +703,8 @@ void MixSightEditor::paintHeader (juce::Graphics& g, juce::Rectangle<int> r)
     g.fillEllipse (pill.getX() + 12.0f, pill.getCentreY() - 4.0f, 8.0f, 8.0f);
     juce::String status = learning ? tr ("UČÍM SA", "LEARNING") : on ? "PLAYING" : "STOPPED";
     if (on && m.bar > 0) status += tr ("  ·  takt ", "  ·  bar ") + juce::String (m.bar);
-    if (on) status += u8 ("  ·  ") + timeString (m.seconds);
+    if (on && (statusWidth >= 195 || m.bar <= 0)) status += u8 ("  ·  ") + timeString (m.seconds);
+    if (on && ! learning && statusWidth < 150 && m.bar > 0) status = tr ("takt ", "bar ") + juce::String (m.bar);
     g.setFont (monoFont (11.0f));
     g.drawText (status, pill.withTrimmedLeft (26), juce::Justification::centredLeft);
 }
@@ -663,13 +774,16 @@ void MixSightEditor::paintDynamics (juce::Graphics& g, juce::Rectangle<int> r)
         drawBar (g, in.removeFromTop (8), (float) (v / 15.0), c);
         in.removeFromTop (10);
     };
+    const double psrLimit = proc.getAnalyzer().getPsrLimit();
     line (tr ("PLR (celé prehrávanie)", "PLR (whole playback)"), m.plrDb, col::ref, hPlr);
-    line (tr ("PSR (posledné 3 s)", "PSR (last 3 s)"), m.psrDb, m.psrDb > 0 && m.psrDb < 6.0 ? col::warn : col::ref, hPsr);
+    line (tr ("PSR (posledné 3 s)", "PSR (last 3 s)"), m.psrDb, m.psrDb > 0 && m.psrDb < psrLimit ? col::warn : col::ref, hPsr);
 
     g.setColour (col::faint); g.setFont (uiFont (11.0f));
-    const auto refText = proc.hasReference()
-        ? tr ("Referencia PSR: ", "Reference PSR: ") + juce::String (proc.getReference().profile.psrDb, 1) + " dB"
-        : tr ("Pod 6 dB PSR = silno stlačené", "PSR below 6 dB = heavily compressed");
+    auto refText = tr ("Limit PSR ", "PSR limit ") + juce::String (juce::roundToInt (psrLimit)) + " dB";
+    if (proc.hasReference())
+        refText += tr ("  ·  referencia ", "  ·  reference ") + juce::String (proc.getReference().profile.psrDb, 1) + " dB";
+    else
+        refText += u8 ("  ·  ") + u8 (kmf::genrePresets[proc.getAnalyzer().getGenrePreset()].name());
     g.drawText (refText, in.removeFromTop (16), juce::Justification::centredLeft);
 }
 
@@ -809,15 +923,17 @@ void MixSightEditor::paintAlerts (juce::Graphics& g, juce::Rectangle<int> r)
 {
     drawPanel (g, r, {});
     auto in = r.reduced (16, 10);
-    auto head = in.removeFromTop (22).withTrimmedRight (200).withTrimmedLeft (200);
+    in.removeFromTop (22);
+    const auto foot = in.removeFromBottom (18);
+    in.removeFromBottom (4);
     g.setColour (col::faint); g.setFont (uiFont (11.0f));
     const int port = proc.getLinkPort();
     const auto linkText = port > 0 ? tr ("AI (MCP): pripravené, port ", "AI (MCP): ready, port ") + juce::String (port)
                                      + (proc.getLinkRequests() > 0 ? tr (" · spojené", " · connected") : juce::String())
                                    : tr ("AI (MCP): nedostupné", "AI (MCP): not available");
     g.drawText (tr ("úseky po 8 taktov: ", "8-bar sections: ") + juce::String (proc.getSectionCount()) + u8 ("  ·  ") + linkText,
-                head, juce::Justification::centredRight);
-    in.removeFromTop (6);
+                foot, juce::Justification::centredLeft);
+    in.removeFromTop (8);
 
     const auto items = proc.getLogNewestFirst (40);
     if (items.empty())
@@ -838,11 +954,12 @@ void MixSightEditor::paintAlerts (juce::Graphics& g, juce::Rectangle<int> r)
         as.append (a.text, uiFont (13.0f), col::text);
         as.setWordWrap (juce::AttributedString::byWord);
         juce::TextLayout layout;
-        const int badgeW = 64;
+        const int badgeW = 72;
         layout.createLayout (as, (float) (in.getWidth() - badgeW - 10));
         const int h = juce::jmax (20, (int) std::ceil (layout.getHeight()));
         auto row = in.removeFromTop (h);
-        const auto badgeText = a.bar > 0 ? tr ("t. ", "bar ") + juce::String (a.bar) : a.seconds > 0 ? timeString (a.seconds) : juce::String ("info");
+        const auto badgeText = a.toBar > a.bar ? tr ("t. ", "") + juce::String (a.bar) + u8 ("–") + juce::String (a.toBar)
+                             : a.bar > 0 ? tr ("t. ", "bar ") + juce::String (a.bar) : a.seconds > 0 ? timeString (a.seconds) : juce::String ("info");
         const auto c = fromAi ? aiCol : severityColour (a.severity);
         auto badge = row.removeFromLeft (badgeW).removeFromTop (20);
         g.setColour (c.withAlpha (0.18f)); g.fillRoundedRectangle (badge.toFloat(), 4.0f);
@@ -856,19 +973,24 @@ void MixSightEditor::paintAlerts (juce::Graphics& g, juce::Rectangle<int> r)
 
 // ------------------------------------------------------------------ AI chat
 
-void MixSightEditor::showTab (bool chat)
+void MixSightEditor::showTab (Tab t)
 {
-    chatTab = chat;
-    copyButton.setVisible (! chat);
-    for (auto* c : { (juce::Component*) &chatView, (juce::Component*) &chatInput, (juce::Component*) &genreEditor,
-                     (juce::Component*) &sendButton, (juce::Component*) &newChatButton, (juce::Component*) &accountButton })
-        c->setVisible (chat);
-    if (chat)
+    tab = t;
+    hoverColumn = -1;
+    copyButton.setVisible (t == Tab::insights);
+    reportButton.setVisible (t == Tab::insights);
+    saveVersionButton.setVisible (t == Tab::overview);
+    compareBox.setVisible (t == Tab::overview);
+    deleteVersionButton.setVisible (t == Tab::overview && proc.getCompareIndex() >= 0);
+    for (auto* c : { (juce::Component*) &chatView, (juce::Component*) &chatInput, (juce::Component*) &sendButton,
+                     (juce::Component*) &newChatButton, (juce::Component*) &accountButton })
+        c->setVisible (t == Tab::chat);
+    if (t == Tab::chat)
     {
         proc.getAiChat().refreshSetup();
         refreshChatView (true);
         updateChatControls();
-        chatInput.grabKeyboardFocus();
+        if (isShowing()) chatInput.grabKeyboardFocus();
     }
     else
         allowButton.setVisible (false);
@@ -876,11 +998,225 @@ void MixSightEditor::showTab (bool chat)
     repaint();
 }
 
+void MixSightEditor::refreshVersionList()
+{
+    const auto versions = proc.getVersions();
+    compareBox.clear (juce::dontSendNotification);
+    compareBox.addItem (tr ("Bez porovnania", "No comparison"), 1);
+    for (int i = 0; i < (int) versions.size(); ++i) compareBox.addItem (versions[(size_t) i].name, i + 2);
+    compareBox.setSelectedId (proc.getCompareIndex() + 2, juce::dontSendNotification);
+    const bool del = tab == Tab::overview && proc.getCompareIndex() >= 0;
+    if (deleteVersionButton.isVisible() != del) { deleteVersionButton.setVisible (del); resized(); }
+    repaint();
+}
+
+// The whole playback, one column per 8 bars. With a saved version selected it shows the difference from it.
+void MixSightEditor::paintOverview (juce::Graphics& g, juce::Rectangle<int> r)
+{
+    drawPanel (g, r, {});
+    auto in = r.reduced (16, 10);
+    in.removeFromTop (30);
+    const auto sections = proc.getSections();
+    const int n = (int) sections.size();
+    gridColumns = 0;
+    addZone (in, hOverview);
+    if (n == 0)
+    {
+        g.setColour (col::faint); g.setFont (uiFont (13.0f));
+        g.drawText (tr ("Pusti track – po každých 8 taktoch pribudne jeden stĺpec.", "Play the track – one column is added every 8 bars."),
+                    in.removeFromTop (20), juce::Justification::centredLeft);
+        return;
+    }
+
+    const auto versions = proc.getVersions();
+    const int ci = proc.getCompareIndex();
+    const MixVersion* old = juce::isPositiveAndBelow (ci, (int) versions.size()) ? &versions[(size_t) ci] : nullptr;
+    std::vector<kmf::SectionSummary> before ((size_t) n);
+    std::vector<bool> matched ((size_t) n, false);
+    if (old != nullptr)
+        for (int i = 0; i < n; ++i) matched[(size_t) i] = mixversions::overlap (sections[(size_t) i], old->sections, before[(size_t) i]);
+
+    const auto mean = mixversions::average (sections);
+    double loudest = -200.0;
+    for (const auto& s : sections) loudest = juce::jmax (loudest, s.shortTermLufs);
+    const double psrLimit = proc.getAnalyzer().getPsrLimit();
+    const bool hasRef = old == nullptr && sections.back().hasReference;
+
+    const int rows = 3 + kmf::BandMeter::numBands;
+    auto info = in.removeFromBottom (34);
+    auto axis = in.removeFromBottom (15);
+    auto marks = in.removeFromTop (12);
+    const int labelW = 96;
+    axis.removeFromLeft (labelW); marks.removeFromLeft (labelW);
+    const int rowH = juce::jlimit (12, 30, in.getHeight() / rows);
+    auto labels = in.removeFromLeft (labelW);
+    gridArea = in.withHeight (rowH * rows);
+    gridColumns = n;
+    axis.setY (gridArea.getBottom() + 1);
+    const float cw = juce::jmin (60.0f, (float) gridArea.getWidth() / (float) n);
+    gridArea.setWidth (juce::roundToInt (cw * (float) n));
+
+    auto value = [] (const kmf::SectionSummary& s, int row)
+    {
+        return row == 0 ? s.shortTermLufs : row == 1 ? s.psrDb : row == 2 ? s.width * 100.0 : s.balanceDb[(size_t) (row - 3)];
+    };
+    auto bandShort = [] (int i)                           // "Low mids 250–500 Hz" -> "Low mids"
+    {
+        const auto s = u8 (kmf::BandMeter::bandName (i));
+        return s.substring (0, juce::jmax (1, s.indexOfAnyOf ("0123456789") - 1));
+    };
+    auto diverging = [] (double v, double full)          // orange = more, blue = less
+    {
+        const float a = (float) juce::jlimit (0.0, 1.0, std::abs (v) / full);
+        return col::tile.interpolatedWith (v > 0 ? col::accent : col::ref, a * 0.9f);
+    };
+
+    for (int row = 0; row < rows; ++row)
+    {
+        const auto label = row == 0 ? tr ("Hlasitosť", "Loudness") : row == 1 ? juce::String ("PSR") : row == 2 ? tr ("Šírka", "Width")
+                         : bandShort (row - 3);
+        g.setColour (col::muted); g.setFont (uiFont (11.0f));
+        g.drawText (label, labels.removeFromTop (rowH), juce::Justification::centredLeft);
+        for (int i = 0; i < n; ++i)
+        {
+            const auto& s = sections[(size_t) i];
+            double v = value (s, row);
+            juce::Colour c;
+            bool text = true;
+            if (old != nullptr)
+            {
+                v -= value (before[(size_t) i], row);
+                c = matched[(size_t) i] ? diverging (v, row == 2 ? 20.0 : 3.0) : col::plot;
+                text = matched[(size_t) i];
+            }
+            else if (row == 0) c = col::tile.interpolatedWith (col::accent, (float) juce::jlimit (0.0, 1.0, 1.0 - (loudest - v) / 14.0) * 0.85f);
+            else if (row == 1) c = v < psrLimit - 2.0 ? col::bad.withMultipliedBrightness (0.75f) : v < psrLimit ? col::warn.withMultipliedBrightness (0.65f)
+                                                                                                  : col::good.withMultipliedBrightness (0.45f);
+            else if (row == 2) c = col::tile.interpolatedWith (col::ref, (float) juce::jlimit (0.0, 1.0, v / 50.0) * 0.8f);
+            else { v = hasRef ? s.deltaToReferenceDb[(size_t) (row - 3)] : v - mean.balanceDb[(size_t) (row - 3)]; c = diverging (v, 6.0); }
+
+            const auto cell = juce::Rectangle<float> ((float) gridArea.getX() + cw * (float) i, (float) (gridArea.getY() + row * rowH), cw, (float) rowH)
+                                  .reduced (cw > 6 ? 1.0f : 0.0f, 1.0f);
+            g.setColour (c); g.fillRect (cell);
+            if (text && cw >= 34.0f && rowH >= 14)
+            {
+                g.setColour (c.getPerceivedBrightness() > 0.55f ? col::bg : col::text); g.setFont (monoFont (10.0f));
+                const bool sign = old != nullptr || row >= 3;
+                g.drawText (row == 2 ? (sign && v > 0 ? "+" : "") + juce::String (juce::roundToInt (v)) : fmt (v, 1, sign), cell, juce::Justification::centred);
+            }
+        }
+    }
+
+    // Problems above the columns, bar numbers below.
+    for (const auto& a : proc.getLogNewestFirst (300))
+        if (a.bar > 0 && a.source != MixSightProcessor::Source::plugin)
+            for (int i = 0; i < n; ++i)
+                if (a.bar >= sections[(size_t) i].fromBar && a.bar <= sections[(size_t) i].toBar)
+                {
+                    const float x = (float) marks.getX() + cw * ((float) i + 0.5f), y = (float) marks.getY();
+                    juce::Path p; p.addTriangle (x - 4, y + 1, x + 4, y + 1, x, y + 8);
+                    g.setColour (a.source == MixSightProcessor::Source::ai ? juce::Colour (0xffb388ff) : severityColour (a.severity));
+                    g.fillPath (p);
+                }
+    g.setColour (col::faint); g.setFont (uiFont (10.0f));
+    const int every = juce::jmax (1, (int) std::ceil (34.0f / cw));
+    for (int i = 0; i < n; i += every)
+    {
+        const auto& s = sections[(size_t) i];
+        g.drawText (s.fromBar > 0 ? juce::String (s.fromBar) : timeString (s.fromSec).upToFirstOccurrenceOf (".", false, false),
+                    juce::Rectangle<float> ((float) axis.getX() + cw * (float) i, (float) axis.getY(), 44.0f, 14.0f), juce::Justification::centredLeft);
+    }
+
+    // Exact values of the column under the mouse, otherwise a summary.
+    auto describe = [&] (const kmf::SectionSummary& a, const kmf::SectionSummary* b)
+    {
+        auto one = [b] (const juce::String& name, double x, double y, const juce::String& unit, int dec)
+        {
+            auto num = [dec] (double v) { return dec > 0 ? juce::String (v, dec) : juce::String (juce::roundToInt (v)); };
+            auto t = name + " " + num (x) + unit;
+            if (b != nullptr) t += " (" + juce::String (x - y >= 0 ? "+" : "") + num (x - y) + ")";
+            return t + u8 ("   ");
+        };
+        const kmf::SectionSummary& o = b != nullptr ? *b : a;
+        return one ({}, a.shortTermLufs, o.shortTermLufs, " LUFS", 1) + one ("PSR", a.psrDb, o.psrDb, " dB", 1)
+             + one ("TP", a.maxTruePeakDb, o.maxTruePeakDb, " dB", 1)
+             + one (tr ("šírka", "width"), a.width * 100.0, o.width * 100.0, " %", 0);
+    };
+    juce::String first, second;
+    if (hoverColumn >= 0 && hoverColumn < n)
+    {
+        const auto& s = sections[(size_t) hoverColumn];
+        const bool cmp = old != nullptr && matched[(size_t) hoverColumn];
+        first = (s.fromBar > 0 ? tr ("Takty ", "Bars ") + juce::String (s.fromBar) + u8 ("–") + juce::String (s.toBar)
+                               : timeString (s.fromSec) + u8 ("–") + timeString (s.toSec)) + ":  " + describe (s, cmp ? &before[(size_t) hoverColumn] : nullptr);
+        for (int i = 0; i < kmf::BandMeter::numBands; ++i)
+        {
+            const double v = cmp ? s.balanceDb[(size_t) i] - before[(size_t) hoverColumn].balanceDb[(size_t) i]
+                           : hasRef ? s.deltaToReferenceDb[(size_t) i] : s.balanceDb[(size_t) i] - mean.balanceDb[(size_t) i];
+            second += bandShort (i) + " " + fmt (v, 1, true) + "   ";
+        }
+        second = tr ("Pásma (dB): ", "Bands (dB): ") + second;
+    }
+    else if (old != nullptr)
+    {
+        kmf::SectionSummary a, b;
+        const int c = mixversions::common (sections, old->sections, a, b);
+        first = c > 0 ? tr ("Teraz (rozdiel oproti ", "Now (difference from ") + old->name.upToFirstOccurrenceOf ("  (", false, false) + "):  " + describe (a, &b)
+                      : tr ("Táto časť v uloženej verzii nie je – prehraj rovnaké takty.", "The saved version does not cover this part – play the same bars.");
+        second = tr ("Oranžová = teraz viac, modrá = teraz menej. Porovnané sú len rovnaké takty.", "Orange = more now, blue = less now. Only the same bars are compared.");
+    }
+    else
+    {
+        first = tr ("Priemer:  ", "Average:  ") + describe (mean, nullptr);
+        second = hasRef ? tr ("Pásma: rozdiel od referencie (oranžová = viac, modrá = menej).", "Bands: difference from the reference (orange = more, blue = less).")
+                        : tr ("Pásma: rozdiel od priemeru tracku (oranžová = viac, modrá = menej).", "Bands: difference from the track average (orange = more, blue = less).");
+    }
+    g.setFont (uiFont (12.0f));
+    g.setColour (col::text);  g.drawText (first, info.removeFromTop (17), juce::Justification::centredLeft);
+    g.setColour (col::muted); g.drawText (second, info, juce::Justification::centredLeft);
+}
+
+void MixSightEditor::onReportProblem()
+{
+    static const char* steps[] { "ready", "agy missing", "not connected", "tools not allowed", "not signed in" };
+    auto& up = proc.getUpdater();
+    juce::String body;
+    body << "MixSight " << mixsight::versionString() << "\n"
+         << "DAW: " << juce::PluginHostType().getHostDescription() << "\n"
+         << "System: " << juce::SystemStats::getOperatingSystemName() << (juce::SystemStats::isOperatingSystem64Bit() ? " 64-bit" : "") << "\n"
+         << "Sample rate: " << juce::String (proc.getSampleRateForUi(), 0) << " Hz\n"
+         << "Window: " << getWidth() << " x " << getHeight() << ", scale " << juce::String (juce::Component::getApproximateScaleFactorForComponent (this), 2) << "\n"
+         << "Language: " << (kmf::getLanguage() == kmf::Language::en ? "en" : "sk") << ", mode: "
+         << (proc.getMode() == kmf::MasterMode::master ? "master" : "premaster") << "\n"
+         << "AI: " << steps[(int) proc.getAiChat().getSetupStep()] << ", update: " << (up.getState() == Updater::State::failed ? "failed" : "ok") << "\n";
+    const auto full = tr ("Čo sa stalo:\n\n\nČo si čakal:\n\n\n---\n", "What happened:\n\n\nWhat you expected:\n\n\n---\n") + body;
+
+    juce::AlertWindow::showAsync (juce::MessageBoxOptions()
+        .withIconType (juce::MessageBoxIconType::InfoIcon)
+        .withTitle (tr ("Nahlásiť problém", "Report a problem"))
+        .withMessage (tr ("K hláseniu sa pridajú tieto údaje:\n\n", "This information is added to the report:\n\n") + body
+                      + tr ("\nGitHub otvorí formulár, kde problém opíšeš a sám odošleš. Hlásenie je verejné a treba účet na GitHube. "
+                            "Bez účtu text skopíruj a pošli ho autorovi.",
+                            "\nGitHub opens a form where you describe the problem and send it yourself. The report is public and needs a GitHub account. "
+                            "Without one, copy the text and send it to the author."))
+        .withButton (tr ("Otvoriť GitHub", "Open GitHub"))
+        .withButton (tr ("Kopírovať", "Copy"))
+        .withButton (tr ("Zavrieť", "Close"))
+        .withAssociatedComponent (this),
+        [full] (int result)
+        {
+            if (result == 1)
+                juce::URL (juce::String ("https://github.com/") + mixsight::githubRepo + "/issues/new").withParameter ("body", full).launchInDefaultBrowser();
+            else if (result == 2)
+                juce::SystemClipboard::copyTextToClipboard (full);
+        });
+}
+
 void MixSightEditor::sendChat()
 {
     auto& chat = proc.getAiChat();
     const auto text = chatInput.getText().trim();
-    if (text.isEmpty() || chat.isBusy()) return;
+    if (text.isEmpty() || chat.isBusy() || ! AiChat::hasConsent()) return;
     chat.send (text, proc.buildAiContext(), proc.getGenre());
     chatInput.setText ({}, juce::dontSendNotification);
     chatInput.repaint();
@@ -892,6 +1228,8 @@ void MixSightEditor::updateChatControls()
 {
     auto& chat = proc.getAiChat();
     const bool busy = chat.isBusy();
+    sendButton.setEnabled (busy || AiChat::hasConsent());
+    chatInput.setEnabled (AiChat::hasConsent());
     sendButton.setButtonText (busy ? tr ("Zastaviť", "Stop") : tr ("Odoslať", "Send"));
     juce::String text;
     switch (chat.getSetupStep())
@@ -903,7 +1241,8 @@ void MixSightEditor::updateChatControls()
         case AiChat::SetupStep::ready:      break;
     }
     if (chat.isSigningIn()) text = tr ("Čakám na prihlásenie…", "Waiting for sign-in…");
-    const bool show = chatTab && text.isNotEmpty();
+    if (! AiChat::hasConsent()) text = tr ("Rozumiem, zapnúť AI chat", "I understand, turn on AI chat");
+    const bool show = tab == Tab::chat && text.isNotEmpty();
     if (show && allowButton.getButtonText() != text) allowButton.setButtonText (text);
     allowButton.setEnabled (! chat.isSigningIn());
     accountButton.setEnabled (chat.getAgyExecutable().existsAsFile());
@@ -913,6 +1252,13 @@ void MixSightEditor::updateChatControls()
 void MixSightEditor::onSetupButton()
 {
     auto& chat = proc.getAiChat();
+    if (! AiChat::hasConsent())
+    {
+        AiChat::giveConsent();
+        refreshChatView (true);
+        updateChatControls();
+        return;
+    }
     juce::String msg;
     switch (chat.getSetupStep())
     {
@@ -975,7 +1321,7 @@ void MixSightEditor::updateUpdateButton()
                       + tr (" – klikni na „Nová verzia“ v hlavičke.", " – click “New version” in the header."));
     }
     if (show && updateButton.getButtonText() != text) updateButton.setButtonText (text);
-    if (updateButton.isVisible() != show) updateButton.setVisible (show);
+    if (updateButton.isVisible() != show) { updateButton.setVisible (show); resized(); }
 }
 
 void MixSightEditor::onUpdateButton()
@@ -1045,7 +1391,24 @@ void MixSightEditor::refreshChatView (bool force)
     if (msgs.empty())
     {
         const auto problem = chat.getSetupProblem();
-        if (problem.isNotEmpty())
+        if (! AiChat::hasConsent())
+            put (tr ("Skôr než začneš: čo sa posiela do Googlu\n\n"
+                     "AI chat používa Gemini od Googlu cez tvoj Google účet. S každou otázkou sa odošle:\n"
+                     "  • text otázky a žáner,\n  • merania z pluginu a postrehy,\n"
+                     "  • nahrávka vybraných taktov, ak si ich AI chce vypočuť.\n\n"
+                     "Kým sa nič nespýtaš, neposiela sa nič. Nahrávky ostávajú aj na tomto počítači v priečinku captures.\n\n"
+                     "Google môže tieto údaje použiť na zlepšovanie svojich služieb, ak máš v Antigravity zapnutú telemetriu. "
+                     "Pri nevydanej hudbe si ju najprv vypni v nastaveniach Antigravity. Podmienky: antigravity.google/terms\n\n"
+                     "Všetko ostatné v plugine funguje aj bez AI.",
+                     "Before you start: what is sent to Google\n\n"
+                     "The AI chat uses Google's Gemini through your Google account. Every question sends:\n"
+                     "  • your question and the genre,\n  • the plugin's measurements and insights,\n"
+                     "  • a recording of selected bars, if the AI wants to listen to them.\n\n"
+                     "Nothing is sent until you ask something. Recordings also stay on this computer in the captures folder.\n\n"
+                     "Google may use this data to improve its services if telemetry is on in Antigravity. "
+                     "For unreleased music, turn it off in the Antigravity settings first. Terms: antigravity.google/terms\n\n"
+                     "Everything else in the plugin works without the AI."), uiFont (13.5f), col::text);
+        else if (problem.isNotEmpty())
             put (problem + "\n", uiFont (13.5f), col::warn);
         else
             put (tr ("Píš otázky k mixu, odpovedá Gemini cez Antigravity. Vidí merania z pluginu a na požiadanie si "

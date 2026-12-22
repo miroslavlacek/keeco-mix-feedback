@@ -24,11 +24,22 @@ and the recorded bars in `captures`.
 
 - Press play – measuring always starts from where playback starts.
 - **Move the mouse** over any value – the bottom left corner explains what it means.
-- **Learn reference:** play a finished track you like and the plugin compares your mix with it.
+- **Reference:** drag a WAV or MP3 of a finished track you like into the window. The plugin learns it in a few seconds
+  and compares your mix with it. (Or play it through the master and use **Learn reference**.)
+- **Overview:** the whole track per 8 bars. **Save version** remembers the mix; after your changes play it again, pick
+  the version and see the difference over the same bars. Versions are stored in the DAW project, so save the project.
+- **Genre:** sets the limits of the alerts, and the AI judges by it too.
 - **Premaster / Master:** depending on whether the mix still goes to mastering.
 - **EN / SK** in the header switches the language of the plugin and of the AI's answers.
 - **AI chat:** type the genre you are working on and ask, e.g. “How is the mix doing?”,
   “Listen to bars 33–48, does the drop hit hard enough?”.
+
+## Privacy
+
+The plugin itself sends nothing; it only asks GitHub whether there is a new version. With every question the **AI chat**
+sends Google (Gemini) your question, the genre, measurements and insights and, if the AI wants to listen, a recording of
+selected bars. Recordings also stay in the `captures` folder. Google may use the data to improve its services if
+telemetry is on in Antigravity – for unreleased music turn it off first. Terms: https://antigravity.google/terms
 
 ## Updates
 
@@ -47,6 +58,7 @@ and your sign-in stay. It works only where MixSight is already installed – use
 | **Sign in with Google** / sign-in error | Click it, choose Login with Google and sign in – the window closes by itself. |
 | You want another Google account | **Google account** → type `/logout` in the window, sign in again, `/quit`. |
 | The AI takes long to answer | The first answer takes 10–60 s, listening takes longer. A free account has a daily quota. |
+| Something else does not work | Insights → **Report a problem**. |
 | The DAW does not see the plugin | Rescan plugins (FL Studio: Options → Manage plugins → Find plugins). |
 
 To uninstall: Windows Settings → Apps → MixSight → Uninstall.

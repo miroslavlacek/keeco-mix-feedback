@@ -13,6 +13,7 @@ MixSightProcessor::MixSightProcessor()
     link = std::make_unique<McpLinkServer> ([this] (const juce::String& req) { return handleLinkRequest (req); });
     aiChat = std::make_unique<AiChat>();
     genre = mixsight::appData().getChildFile ("genre.txt").loadFileAsString().trim();   // last used genre
+    analyzer.setGenrePreset (kmf::genrePresetFor (genre.toStdString()));
 
     static std::atomic<bool> cleaned { false };      // leftovers of the previous update (*.old-N), once per process
     if (! cleaned.exchange (true))
@@ -125,13 +126,47 @@ void MixSightProcessor::timerCallback()
 
     kmf::Alert a;
     while (analyzer.popAlert (a))
-        addLog ({ a.severity, a.bar, a.seconds, juce::String::fromUTF8 (a.text), Source::rules });
+    {
+        const auto text = juce::String::fromUTF8 (a.text);
+        bool merged = false;
+        if (a.key != 0)                          // the same band problem in the next section: extend the note
+        {
+            const juce::ScopedLock sl (logLock);
+            for (auto it = log.rbegin(); it != log.rend() && ! merged; ++it)
+                if (it->key == a.key)
+                {
+                    const bool follows = a.bar > 0 ? it->toBar + 1 == a.bar : a.seconds - it->seconds < 17.0;
+                    if (! follows) break;
+                    it->toBar = a.toBar; it->seconds = a.seconds;
+                    if (std::abs (a.value) > std::abs (it->value)) { it->value = a.value; it->text = text; }
+                    merged = true;
+                }
+        }
+        if (! merged)
+            addLog ({ a.severity, a.bar, a.seconds, text, Source::rules, a.toBar, a.key, a.value });
+    }
+
+    switch (importer.getState())
+    {
+        case ReferenceImporter::State::done:
+        {
+            const auto r = importer.takeResult();
+            ReferenceStore::save (r);
+            applyReference (r);
+            ++referenceListVersion;
+            addNote (mixsight::tr ("Referencia „", "Reference “") + juce::String::fromUTF8 (r.profile.name.c_str())
+                     + mixsight::tr ("“ uložená a zapnutá (z najhlasnejších častí súboru).", "” saved and switched on (from the loudest parts of the file)."));
+            break;
+        }
+        case ReferenceImporter::State::failed: addNote (importer.takeError(), kmf::Severity::warning); break;
+        default: break;
+    }
 
     kmf::SectionSummary s;
     while (analyzer.popSummary (s))
     {
         const juce::ScopedLock sl (logLock);
-        sections.push_back ({ s.fromBar, s.toBar, juce::String::fromUTF8 (s.toJson().c_str()) });
+        sections.push_back ({ s.fromBar, s.toBar, juce::String::fromUTF8 (s.toJson().c_str()), s });
         if (sections.size() > 400) sections.erase (sections.begin());
     }
 }
@@ -147,6 +182,55 @@ void MixSightProcessor::addNote (const juce::String& text, kmf::Severity s)
 {
     const auto m = analyzer.getMeters();
     addLog ({ s, 0, m.playing ? m.seconds : 0.0, text, Source::plugin });
+}
+
+void MixSightProcessor::importReference (const juce::File& file)
+{
+    if (importer.start (file))
+        addNote (mixsight::tr ("Analyzujem referenciu zo súboru: ", "Analysing the reference file: ") + file.getFileName());
+}
+
+std::vector<kmf::SectionSummary> MixSightProcessor::getSections() const
+{
+    const juce::ScopedLock sl (logLock);
+    std::vector<kmf::SectionSummary> v;
+    for (const auto& s : sections) v.push_back (s.data);
+    return v;
+}
+
+juce::String MixSightProcessor::saveVersion()
+{
+    MixVersion v;
+    v.sections = getSections();
+    if (v.sections.empty()) return {};
+    const juce::ScopedLock sl (logLock);
+    int n = 1;
+    for (const auto& x : versions) n = juce::jmax (n, x.name.fromFirstOccurrenceOf ("Mix ", false, false).getIntValue() + 1);
+    v.name = "Mix " + juce::String (n) + "  (" + juce::Time::getCurrentTime().formatted ("%d.%m. %H:%M") + ")";
+    versions.push_back (v);
+    if (versions.size() > 12)                    // keep the project file small
+    {
+        versions.erase (versions.begin());
+        if (compareIndex >= 0) --compareIndex;
+    }
+    return v.name;
+}
+
+void MixSightProcessor::deleteVersion (int index)
+{
+    const juce::ScopedLock sl (logLock);
+    if (! juce::isPositiveAndBelow (index, (int) versions.size())) return;
+    versions.erase (versions.begin() + index);
+    compareIndex = -1;
+}
+
+std::vector<MixVersion> MixSightProcessor::getVersions() const { const juce::ScopedLock sl (logLock); return versions; }
+int MixSightProcessor::getCompareIndex() const                 { const juce::ScopedLock sl (logLock); return compareIndex; }
+
+void MixSightProcessor::setCompareIndex (int index)
+{
+    const juce::ScopedLock sl (logLock);
+    compareIndex = juce::isPositiveAndBelow (index, (int) versions.size()) ? index : -1;
 }
 
 void MixSightProcessor::clearLog()
@@ -204,6 +288,11 @@ void MixSightProcessor::getStateInformation (juce::MemoryBlock& destData)
         state.setProperty ("reference", ReferenceStore::toJson (reference), nullptr);
     state.setProperty ("mode", analyzer.getMode() == kmf::MasterMode::master ? "master" : "premaster", nullptr);
     state.setProperty ("genre", getGenre(), nullptr);
+    {
+        juce::Array<juce::var> v;
+        for (const auto& x : getVersions()) v.add (x.toVar());
+        if (! v.isEmpty()) state.setProperty ("versions", juce::JSON::toString (juce::var (v), true), nullptr);
+    }
     juce::MemoryOutputStream out (destData, false);
     state.writeToStream (out);
 }
@@ -217,6 +306,15 @@ void MixSightProcessor::setStateInformation (const void* data, int sizeInBytes)
         applyReference (r);
     analyzer.setMode (state.getProperty ("mode").toString() == "master" ? kmf::MasterMode::master : kmf::MasterMode::premaster);
     if (state.hasProperty ("genre")) { const juce::ScopedLock sl (refLock); genre = state.getProperty ("genre").toString(); }
+    analyzer.setGenrePreset (kmf::genrePresetFor (getGenre().toStdString()));
+
+    std::vector<MixVersion> loaded;
+    const auto stored = juce::JSON::parse (state.getProperty ("versions").toString());
+    if (const auto* a = stored.getArray())
+        for (const auto& x : *a) { MixVersion v; if (MixVersion::fromVar (x, v)) loaded.push_back (std::move (v)); }
+    const juce::ScopedLock sl (logLock);
+    versions = std::move (loaded);
+    compareIndex = -1;
 }
 
 // ------------------------------------------------------------------ MCP bridge requests
@@ -280,6 +378,7 @@ juce::String MixSightProcessor::statusJson() const
 void MixSightProcessor::setGenre (const juce::String& g)
 {
     { const juce::ScopedLock sl (refLock); genre = g.trim(); }
+    analyzer.setGenrePreset (kmf::genrePresetFor (g.toStdString()));
     mixsight::appData().getChildFile ("genre.txt").replaceWithText (g.trim());
 }
 
@@ -290,11 +389,23 @@ juce::String MixSightProcessor::buildAiContext() const
 
     juce::StringArray alerts;
     for (const auto& l : getLogNewestFirst (20))
-        alerts.add ((l.bar > 0 ? "bar " + juce::String (l.bar) : juce::String ("-")) + " [" + severityName (l.severity)
+        alerts.add ((l.bar > 0 ? "bar " + juce::String (l.bar) + (l.toBar > l.bar ? "-" + juce::String (l.toBar) : juce::String()) : juce::String ("-")) + " [" + severityName (l.severity)
                     + (l.source == Source::ai ? ", AI" : "") + "] " + l.text);
 
+    // Saved mix version the user compares with.
+    juce::String compare;
+    const auto vs = getVersions(); const int ci = getCompareIndex();
+    if (juce::isPositiveAndBelow (ci, (int) vs.size()))
+    {
+        kmf::SectionSummary now, old;
+        const int n = mixversions::common (getSections(), vs[(size_t) ci].sections, now, old);
+        if (n > 0)
+            compare = "COMPARED WITH SAVED VERSION \"" + vs[(size_t) ci].name + "\" (same bars, " + juce::String (n) + " sections)\n"
+                      "now " + juce::String::fromUTF8 (now.toJson().c_str()) + "\nold " + juce::String::fromUTF8 (old.toJson().c_str()) + "\n";
+    }
+
     return "STATUS " + juce::JSON::toString (status, true) + "\n"
-         + "SECTIONS (8 bars) " + getSectionsJson() + "\n"
+         + "SECTIONS (8 bars) " + getSectionsJson() + "\n" + compare
          + "ALERTS (newest first)\n" + (alerts.isEmpty() ? juce::String ("(none)") : alerts.joinIntoString ("\n"));
 }
 
@@ -320,6 +431,7 @@ juce::String MixSightProcessor::handleLinkRequest (const juce::String& json)
         juce::Array<juce::var> items;
         for (const auto& l : getLogNewestFirst ((size_t) limit))
             items.add (obj ({ { "severity", severityName (l.severity) }, { "bar", l.bar > 0 ? juce::var (l.bar) : juce::var() },
+                              { "toBar", l.toBar > 0 ? juce::var (l.toBar) : juce::var() },
                               { "secondsSincePlay", num (l.seconds) }, { "text", l.text },
                               { "source", l.source == Source::ai ? "ai" : l.source == Source::rules ? "rules" : "plugin" } }));
         return reply (items);
@@ -382,15 +494,20 @@ juce::String MixSightProcessor::handleLinkRequest (const juce::String& json)
         if (! capture.rangeForBars (from, to, start, end))
             return failure ("bars " + juce::String (from) + "-" + juce::String (to) + " were not played in this playback; heard bars "
                             + juce::String (first) + "-" + juce::String (last));
-        const auto name = "mixsight_bars_" + juce::String (from > 0 ? from : first) + "-" + juce::String (to > 0 ? to : last)
+        const bool sides = args["part"].toString() == "sides";
+        const auto name = juce::String (sides ? "mixsight_sides_bars_" : "mixsight_bars_") + juce::String (from > 0 ? from : first) + "-" + juce::String (to > 0 ? to : last)
                         + "_" + juce::Time::getCurrentTime().formatted ("%H%M%S") + ".wav";
         const auto file = dir.getChildFile (name);
-        if (! capture.writeWav (file.getFullPathName().toStdString(), start, end))
+        double gainDb = 0.0;
+        if (! capture.writeWav (file.getFullPathName().toStdString(), start, end,
+                                sides ? kmf::AudioCapture::Part::sides : kmf::AudioCapture::Part::mix, &gainDb))
             return failure ("could not write " + file.getFullPathName());
         return reply (obj ({ { "file", file.getFullPathName() }, { "fileName", name },
                              { "fromBar", from > 0 ? from : first }, { "toBar", to > 0 ? to : last },
                              { "seconds", num ((end - start) / (double) kmf::AudioCapture::outRate) },
-                             { "format", "WAV, 16 kHz, mono, 16-bit (what the plugin heard on the master)" } }));
+                             { "part", sides ? "sides" : "mix" }, { "gainAddedDb", num (gainDb) },
+                             { "format", sides ? "WAV, 16 kHz, mono, 16-bit: only the stereo sides (L-R), raised in level by gainAddedDb"
+                                               : "WAV, 16 kHz, mono, 16-bit (what the plugin heard on the master)" } }));
     }
 
     return failure ("unknown command: " + cmd);

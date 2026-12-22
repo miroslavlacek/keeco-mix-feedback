@@ -49,6 +49,10 @@ public:
     bool needsSignIn() const;                        // after an auth error, or no stored sign-in (Windows)
     bool isSigningIn() const noexcept     { return signInThread != nullptr && signInThread->isThreadRunning(); }
 
+    // What is sent to Google has to be confirmed once per user before the first question.
+    static bool hasConsent();
+    static void giveConsent();
+
     static juce::File agyHome();                     // ~/.gemini
     static juce::String cleanMarkdown (const juce::String&);
     static juce::String describeTool (const juce::String& name, const juce::var& parameters);

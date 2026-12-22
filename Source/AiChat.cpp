@@ -16,13 +16,13 @@ juce::String firstTurnPreamble()
         "[Správa z chatu v okne pluginu MixSight na mastri v DAW. Nástroje sú na serveri mixsight. "
         "Aktuálne merania (STATUS, SECTIONS, ALERTS) ti plugin posiela priamo v každej správe, takže "
         "get_mix_status, get_sections ani get_alerts kvôli nim nevolaj a nečítaj schémy nástrojov. "
-        "Keď sa pýta na zvuk, groove alebo energiu, zavolaj capture_audio {from_bar, to_bar} a prečítaj vrátený WAV. "
+        "Keď sa pýta na zvuk, groove alebo energiu, zavolaj capture_audio {from_bar, to_bar} a prečítaj vrátený WAV (part=sides nahrá len stereo boky). "
         "Odpovedaj stručne (do ~10 riadkov), s číslami taktov, bez tabuliek a nadpisov. "
         "post_insight použi len pri vážnom probléme alebo keď o to používateľ požiada.]\n\n",
         "[Message from the chat in the window of the MixSight plugin on the DAW master. The tools are on the mixsight server. "
         "The plugin sends the current measurements (STATUS, SECTIONS, ALERTS) in every message, so do not call "
         "get_mix_status, get_sections or get_alerts for them and do not read the tool schemas. "
-        "When asked about sound, groove or energy, call capture_audio {from_bar, to_bar} and read the returned WAV. "
+        "When asked about sound, groove or energy, call capture_audio {from_bar, to_bar} and read the returned WAV (part=sides records only the stereo sides). "
         "Answer briefly (up to ~10 lines), with bar numbers, no tables or headings. "
         "Use post_insight only for a serious problem or when the user asks for it.]\n\n");
 }
@@ -56,6 +56,10 @@ AiChat::~AiChat()
 }
 
 // ---------------------------------------------------------------- setup
+
+static juce::File consentFile() { return mixsight::appData().getChildFile ("ai-consent.txt"); }
+bool AiChat::hasConsent()       { return consentFile().existsAsFile(); }
+void AiChat::giveConsent()      { consentFile().replaceWithText (juce::Time::getCurrentTime().toISO8601 (true)); }
 
 juce::File AiChat::agyHome() { return aisetup::agyHome(); }
 

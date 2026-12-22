@@ -3,6 +3,8 @@
 #include "dsp/MixAnalyzer.h"
 #include "dsp/AudioCapture.h"
 #include "ReferenceStore.h"
+#include "ReferenceImporter.h"
+#include "MixVersions.h"
 #include "McpLink.h"
 #include "AiChat.h"
 #include "Updater.h"
@@ -53,10 +55,25 @@ public:
 
     // Log shown in the "Postrehy" panel: plugin rules, notes and the AI's insights.
     enum class Source { rules, plugin, ai };
-    struct LogItem { kmf::Severity severity; int bar; double seconds; juce::String text; Source source; };
+    struct LogItem { kmf::Severity severity; int bar; double seconds; juce::String text; Source source;
+                     int toBar = 0; int key = 0; double value = 0.0; };   // key: see kmf::Alert
     std::vector<LogItem> getLogNewestFirst (size_t maxItems) const;
     void addNote (const juce::String& text, kmf::Severity s = kmf::Severity::info);
     void clearLog();
+
+    // Reference from an audio file (background); the finished one is saved and switched on.
+    void importReference (const juce::File& file);
+    bool isImporting() const noexcept { return importer.getState() == ReferenceImporter::State::running; }
+    float getImportProgress() const noexcept { return importer.getProgress(); }
+    int getReferenceListVersion() const noexcept { return referenceListVersion; }
+
+    // Whole track and saved mix versions ("Prehľad" tab).
+    std::vector<kmf::SectionSummary> getSections() const;
+    juce::String saveVersion();                              // name of the new version, empty when nothing was played
+    void deleteVersion (int index);
+    std::vector<MixVersion> getVersions() const;
+    void setCompareIndex (int index);                        // -1 = off
+    int getCompareIndex() const;
 
     int getSectionCount() const;
     juce::String getSectionsJson (int fromBar = 0, int toBar = 1 << 30) const;
@@ -92,10 +109,14 @@ private:
     juce::String referenceName;                  // copy readable from the link thread
     juce::CriticalSection refLock;
 
-    struct SectionItem { int fromBar, toBar; juce::String json; };
+    struct SectionItem { int fromBar, toBar; juce::String json; kmf::SectionSummary data; };
     mutable juce::CriticalSection logLock;
     std::vector<LogItem> log;
     std::vector<SectionItem> sections;
+    std::vector<MixVersion> versions;            // guarded by logLock
+    int compareIndex = -1;
+    ReferenceImporter importer;
+    int referenceListVersion = 0;
 
     std::unique_ptr<McpLinkServer> link;
     std::unique_ptr<AiChat> aiChat;

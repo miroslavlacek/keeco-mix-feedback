@@ -2,6 +2,7 @@
 #include "LoudnessMeter.h"
 #include "TruePeakMeter.h"
 #include "BandMeter.h"
+#include "GenrePreset.h"
 #include "SpscQueue.h"
 #include <atomic>
 #include <array>
@@ -66,6 +67,10 @@ struct Alert
     int  bar = 0;                  // 0 = no musical position from the host
     double seconds = 0.0;          // since playback started
     char text[256] {};
+    // Section rules only: consecutive alerts with the same key are one ongoing problem.
+    int  key = 0;                  // 0 = single event
+    int  toBar = 0;
+    double value = 0.0;
 };
 
 // Statistics over one section (8 bars, or 16 s without tempo). Payload for the AI layer.
@@ -122,6 +127,15 @@ public:
 
     void setMode (MasterMode m) noexcept { mode.store ((int) m); }
     MasterMode getMode() const noexcept  { return (MasterMode) mode.load(); }
+
+    // Genre (index into genrePresets) sets the alert limits. Any thread.
+    void setGenrePreset (int index) noexcept { genre.store (index >= 0 && index < numGenrePresets ? index : 0); }
+    int  getGenrePreset() const noexcept     { return genre.load(); }
+    double getPsrLimit() const noexcept
+    {
+        const auto th = activeThresholds();
+        return getMode() == MasterMode::premaster ? th.psrLowPremasterDb : th.psrLowDb;
+    }
 
     void prepare (double sampleRate)
     {
@@ -224,6 +238,19 @@ public:
     }
 
 private:
+    Thresholds activeThresholds() const noexcept
+    {
+        Thresholds th = thresholds;
+        if (const int g = genre.load(); g > 0)
+        {
+            const auto& p = genrePresets[g];
+            th.psrLowDb = p.psrMasterDb; th.psrLowPremasterDb = p.psrPremasterDb;
+            th.bassCorrMin = p.bassCorrMin; th.bandDeltaDb = p.bandDeltaDb;
+            if (! p.widthContrast) th.widthWideMin = 1e9;
+        }
+        return th;
+    }
+
     void resetSession (double ppqStart) noexcept
     {
         loudness.reset();
@@ -296,7 +323,7 @@ private:
 
     void evaluateRules (double sec, double tpDb, double tpMaxDb, double psr, const BandMeter::Snapshot& snap) noexcept
     {
-        const auto& th = thresholds;
+        const auto th = activeThresholds();
         char msg[256];
 
         if (tpMaxDb > th.truePeakClipDb && ! tpClipped)
@@ -320,8 +347,8 @@ private:
             if (! psrWarned && sec - psrLowSince >= th.psrHoldSec)
             {
                 if (pre)
-                    std::snprintf (msg, sizeof msg, pick ("PSR %.1f dB už %.0f s – na premaster je to priveľa kompresie/limitingu. Nechaj masteringu dynamiku (PSR aspoň 8 dB).",
-                           "PSR %.1f dB for %.0f s – too much compression/limiting for a premaster. Leave dynamics for mastering (PSR at least 8 dB)."), psr, sec - psrLowSince);
+                    std::snprintf (msg, sizeof msg, pick ("PSR %.1f dB už %.0f s – na premaster je to priveľa kompresie/limitingu. Nechaj masteringu dynamiku (PSR aspoň %.0f dB).",
+                           "PSR %.1f dB for %.0f s – too much compression/limiting for a premaster. Leave dynamics for mastering (PSR at least %.0f dB)."), psr, sec - psrLowSince, psrLimit);
                 else
                     std::snprintf (msg, sizeof msg, pick ("PSR %.1f dB už %.0f s – táto časť je silno stlačená, tranzienty sa strácajú.",
                            "PSR %.1f dB for %.0f s – this part is heavily compressed and transients are getting lost."), psr, sec - psrLowSince);
@@ -388,9 +415,11 @@ private:
             }
             summaries.push (out);
 
+            const auto th = activeThresholds();
+
             // Width contrast: a loud, narrow section right after a wide one (e.g. a mono drop after a wide breakdown).
-            if (prevSectionValid && prevSectionWidth >= thresholds.widthWideMin && out.width <= thresholds.widthNarrowMax
-                && out.shortTermLufs >= prevSectionLufs + thresholds.widthLouderLu)
+            if (prevSectionValid && prevSectionWidth >= th.widthWideMin && out.width <= th.widthNarrowMax
+                && out.shortTermLufs >= prevSectionLufs + th.widthLouderLu)
             {
                 char msg[256];
                 std::snprintf (msg, sizeof msg, pick ("Od t. %d je mix takmer mono (šírka %.0f %%), predchádzajúca časť mala %.0f %%. Drop môže pôsobiť menší ako breakdown – ak to nie je zámer, skontroluj, či sa niečo nemonuje.",
@@ -405,13 +434,13 @@ private:
                 for (int i = 0; i < BandMeter::numBands; ++i)
                 {
                     const double d = out.deltaToReferenceDb[(size_t) i];
-                    if (std::abs (d) >= thresholds.bandDeltaDb)
+                    if (std::abs (d) >= th.bandDeltaDb)
                     {
                         char msg[256];
-                        std::snprintf (msg, sizeof msg, pick ("%s je o %+.1f dB %s referenciou (celý úsek).",
-                           "%s: %+.1f dB, %s the reference (whole section)."), BandMeter::bandName (i),
+                        std::snprintf (msg, sizeof msg, pick ("%s je o %+.1f dB %s referenciou.",
+                           "%s: %+.1f dB, %s the reference."), BandMeter::bandName (i),
                                        d, d > 0 ? pick ("nad", "above") : pick ("pod", "below"));
-                        post (Severity::info, sec, msg, out.fromBar);
+                        post (Severity::info, sec, msg, out.fromBar, out.toBar, d > 0 ? i + 1 : -(i + 1), d);
                     }
                 }
         }
@@ -419,9 +448,11 @@ private:
         sectionAccum = {};
     }
 
-    void post (Severity sev, double sec, const char* text, int bar = -1) noexcept
+    void post (Severity sev, double sec, const char* text, int bar = -1,
+               int toBar = 0, int key = 0, double value = 0.0) noexcept
     {
         Alert al;
+        al.toBar = toBar; al.key = key; al.value = value;
         al.severity = sev; al.bar = bar >= 0 ? bar : currentBar; al.seconds = sec;
         std::snprintf (al.text, sizeof al.text, "%s", text);
         alerts.push (al);
@@ -462,7 +493,7 @@ private:
     } sectionAccum;
     double sectionStartSec = 0; int sectionStartBar = 0; long sectionSteps = 0;
     bool prevSectionValid = false; double prevSectionWidth = 0.0, prevSectionLufs = -200.0;
-    std::atomic<int> mode { (int) MasterMode::premaster };
+    std::atomic<int> mode { (int) MasterMode::premaster }, genre { 0 };
 
     std::array<std::atomic<double>, BandMeter::numBands> refBalance {};
     std::atomic<bool> referenceValid { false }, learning { false };

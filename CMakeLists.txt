@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(MixSight VERSION 0.6.0 LANGUAGES C CXX)
+project(MixSight VERSION 0.7.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -37,6 +37,7 @@ target_sources(MixSight PRIVATE
     Source/PluginEditor.cpp
     Source/AiChat.cpp
     Source/AiSetup.cpp
+    Source/ReferenceImporter.cpp
     Source/Updater.cpp)
 
 target_include_directories(MixSight PRIVATE Source)
@@ -45,6 +46,7 @@ target_compile_definitions(MixSight PUBLIC
     MIXSIGHT_VERSION="${PROJECT_VERSION}"
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
+    JUCE_USE_MP3AUDIOFORMAT=1
     JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_DISPLAY_SPLASH_SCREEN=0)
 
@@ -84,9 +86,9 @@ add_test(NAME dsp COMMAND kmf_dsp_tests)
 option(KMF_BUILD_HARNESS "Build the headless plugin harness" OFF)
 if(KMF_BUILD_HARNESS)
     juce_add_console_app(kmf_plugin_harness PRODUCT_NAME "kmf_plugin_harness")
-    target_sources(kmf_plugin_harness PRIVATE tests/plugin_harness.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/AiChat.cpp Source/AiSetup.cpp Source/Updater.cpp)
+    target_sources(kmf_plugin_harness PRIVATE tests/plugin_harness.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/AiChat.cpp Source/AiSetup.cpp Source/ReferenceImporter.cpp Source/Updater.cpp)
     target_include_directories(kmf_plugin_harness PRIVATE Source)
-    target_compile_definitions(kmf_plugin_harness PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
+    target_compile_definitions(kmf_plugin_harness PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_USE_MP3AUDIOFORMAT=1
         JucePlugin_Name="MixSight" JUCE_MODAL_LOOPS_PERMITTED=1 MIXSIGHT_VERSION="${PROJECT_VERSION}")
     target_link_libraries(kmf_plugin_harness PRIVATE juce::juce_audio_utils juce::juce_dsp juce::juce_cryptography juce::juce_recommended_config_flags)
 endif()
@@ -108,3 +110,10 @@ target_sources(kmf_update_tests PRIVATE tests/update_tests.cpp Source/Updater.cp
 target_include_directories(kmf_update_tests PRIVATE Source)
 target_compile_definitions(kmf_update_tests PRIVATE MIXSIGHT_VERSION="0.5.0" JUCE_USE_CURL=0)
 target_link_libraries(kmf_update_tests PRIVATE juce::juce_core juce::juce_cryptography PUBLIC juce::juce_recommended_config_flags)
+
+# Reference import (WAV/MP3) and mix version comparison.
+juce_add_console_app(kmf_feature_tests PRODUCT_NAME "kmf_feature_tests")
+target_sources(kmf_feature_tests PRIVATE tests/feature_tests.cpp Source/ReferenceImporter.cpp)
+target_include_directories(kmf_feature_tests PRIVATE Source)
+target_compile_definitions(kmf_feature_tests PRIVATE MIXSIGHT_VERSION="${PROJECT_VERSION}" JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_USE_MP3AUDIOFORMAT=1)
+target_link_libraries(kmf_feature_tests PRIVATE juce::juce_core juce::juce_audio_formats PUBLIC juce::juce_recommended_config_flags)

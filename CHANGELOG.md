@@ -1,5 +1,21 @@
 # Zmeny
 
+## 0.7.0
+- **Referencia zo súboru:** potiahni WAV alebo MP3 do okna, plugin sa ju naučí za pár sekúnd z najhlasnejších častí.
+- **Prehľad:** celý track na jeden pohľad po 8 taktoch – hlasitosť, dynamika, šírka a pásma.
+- **Verzie mixu:** ulož si stav a po úpravách uvidíš rozdiel na rovnakých taktoch.
+- Limity upozornení podľa žánru; opakované postrehy sa spájajú do jedného (t. 33–64).
+- AI si vie vypočuť zvlášť stereo boky; pred prvou otázkou plugin ukáže, čo sa posiela do Googlu.
+- Tlačidlo **Nahlásiť problém**; opravená hlavička v úzkom okne.
+
+### English
+- **Reference from a file:** drag a WAV or MP3 into the window; the plugin learns it in seconds from the loudest parts.
+- **Overview:** the whole track at a glance per 8 bars – loudness, dynamics, width and bands.
+- **Mix versions:** save the current state and see the difference over the same bars after your changes.
+- Alert limits by genre; repeated insights are merged into one (33–64).
+- The AI can listen to the stereo sides on their own; before the first question the plugin shows what is sent to Google.
+- **Report a problem** button; fixed header in a narrow window.
+
 ## 0.6.0
 - Angličtina: celý plugin, vysvetlivky, postrehy, odpovede AI aj inštalátor. Prepína sa tlačidlom **EN / SK** v hlavičke.
 - Samostatný `MixSight-Update.exe`: iba aktualizuje už nainštalovaný plugin, nič nenastavuje a nepýta sa na prihlásenie.

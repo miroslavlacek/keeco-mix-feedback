@@ -24,11 +24,22 @@ a nahrávky taktov v `captures`.
 
 - Pusti prehrávanie – meranie začína vždy od miesta spustenia.
 - **Prejdi myšou** na ľubovoľný údaj – vľavo dole sa zobrazí, čo znamená.
-- **Naučiť referenciu:** pusti hotový track, ktorý sa ti páči, a plugin porovná tvoj mix s ním.
+- **Referencia:** potiahni do okna súbor WAV alebo MP3 s hotovým trackom, ktorý sa ti páči. Plugin sa ho naučí za pár
+  sekúnd a porovná s ním tvoj mix. (Alebo ho pusti cez master a použi **Naučiť referenciu**.)
+- **Prehľad:** celý track po 8 taktoch. **Uložiť verziu** si zapamätá mix; po úpravách ho prehraj znova, vyber verziu
+  a uvidíš rozdiel na rovnakých taktoch. Verzie sú uložené v projekte DAW, preto projekt ulož.
+- **Žáner:** podľa neho sa nastavia limity upozornení a hodnotí aj AI.
 - **Premaster / Master:** podľa toho, či mix ešte pôjde na mastering.
 - **EN / SK** v hlavičke prepne jazyk pluginu aj odpovedí AI.
 - **AI chat:** napíš do políčka žáner, na ktorom pracuješ, a pýtaj sa, napr.
   „Aký je stav mixu?“, „Vypočuj si takty 33–48, udrie drop dosť?“.
+
+## Súkromie
+
+Plugin sám nič neposiela, iba sa GitHubu pýta na novú verziu. **AI chat** s každou otázkou posiela Googlu (Gemini) text
+otázky, žáner, merania a postrehy, a ak si AI chce niečo vypočuť, aj nahrávku vybraných taktov. Nahrávky ostávajú aj
+v priečinku `captures`. Google môže údaje použiť na zlepšovanie služieb, ak máš v Antigravity zapnutú telemetriu –
+pri nevydanej hudbe ju najprv vypni. Podmienky: https://antigravity.google/terms
 
 ## Aktualizácie
 
@@ -47,6 +58,7 @@ ostanú. Funguje len tam, kde už MixSight nainštalovaný je – na prvú inšt
 | **Prihlásiť sa cez Google** / chyba prihlásenia | Klikni, vyber Login with Google a prihlás sa – okno sa zavrie samo. |
 | Chceš iný Google účet | **Účet Google** → v okne napíš `/logout`, prihlás sa znova, `/quit`. |
 | AI dlho neodpovedá | Prvá odpoveď trvá 10–60 s, pri počúvaní dlhšie. Bezplatný účet má dennú kvótu. |
+| Niečo iné nefunguje | Postrehy → **Nahlásiť problém**. |
 | FL Studio plugin nevidí | Options → Manage plugins → Find plugins. |
 
 Odinštalovanie: Nastavenia Windows → Aplikácie → MixSight → Odinštalovať.

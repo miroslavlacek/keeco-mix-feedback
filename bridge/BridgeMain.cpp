@@ -114,9 +114,11 @@ std::vector<Tool> makeTools()
           "Save what the plugin heard on the master during the current playback as a WAV file (16 kHz mono), "
           "optionally only bars from_bar..to_bar, so you can LISTEN to it: after this call, read the returned file "
           "(read_many_files with the exact file path) and judge groove, arrangement, energy, sound design and vibe. "
-          "Combine what you hear with get_sections numbers. Keep requests short (8-32 bars) unless asked otherwise.",
+          "Combine what you hear with get_sections numbers. Keep requests short (8-32 bars) unless asked otherwise. "
+          "Recordings are mono; for questions about stereo width, reverbs or pads make a second call with part=sides to hear only what is in the sides.",
           schema ({ { "from_bar", intProp ("First bar (optional; default: start of playback)") },
-                    { "to_bar", intProp ("Last bar (optional; default: end of what was played)") } }), true },
+                    { "to_bar", intProp ("Last bar (optional; default: end of what was played)") },
+                    { "part", obj ({ { "type", "string" }, { "enum", juce::Array<juce::var> { "mix", "sides" } }, { "description", "mix (default) or sides = only the difference between left and right" } }) } }), true },
         { "list_references", "list_references",
           "List saved reference profiles (learned from reference tracks in the plugin) and which one is active.",
           schema ({}) },

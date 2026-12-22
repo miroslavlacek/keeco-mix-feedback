@@ -97,6 +97,31 @@ int main (int argc, char** argv)
         juce::MessageManager::getInstance()->runDispatchLoopUntil ((int) (serveSeconds * 1000));
     }
 
+    // 3b. Overview tab with a saved version (KMF_HARNESS_OVERVIEW=1): play, save, play a changed mix, compare.
+    if (juce::SystemStats::getEnvironmentVariable ("KMF_HARNESS_OVERVIEW", {}).isNotEmpty())
+    {
+        auto click = [&] (const char* sk, const char* en)
+        {
+            auto* b = findButton (*ed, juce::String::fromUTF8 (kmf::pick (sk, en)));
+            if (b == nullptr) { std::printf ("button not found: %s\n", en); return; }
+            b->triggerClick(); juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
+        };
+        click ("Prehľad", "Overview"); click ("Uložiť verziu", "Save version"); stop();
+        if (juce::SystemStats::getEnvironmentVariable ("KMF_HARNESS_OVERVIEW", {}) == "2")
+        {
+            play (argc > 2 ? std::atof (argv[2]) : 24.0, 0, 65);
+            for (auto* c : ed->getChildren())
+                if (auto* box = dynamic_cast<juce::ComboBox*> (c); box != nullptr && box->getItemText (1).startsWith ("Mix 1"))
+                    box->setSelectedId (2, juce::sendNotificationSync);
+        }
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (200);
+    }
+    if (const auto size = juce::StringArray::fromTokens (juce::SystemStats::getEnvironmentVariable ("KMF_HARNESS_SIZE", {}), ",", {}); size.size() == 2)
+    {
+        ed->setSize (size[0].getIntValue(), size[1].getIntValue());
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
+    }
+
     // 4. Optionally ask the AI chat (KMF_HARNESS_CHAT="question"; agy from KMF_AGY_PATH).
     const auto question = juce::SystemStats::getEnvironmentVariable ("KMF_HARNESS_CHAT", {});
     if (question.isNotEmpty())

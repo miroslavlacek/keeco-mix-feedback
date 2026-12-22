@@ -4,6 +4,7 @@
 #include "dsp/SpectrumAnalyzer.h"
 
 class MixSightEditor : public juce::AudioProcessorEditor,
+                               public juce::FileDragAndDropTarget,
                                private juce::Timer
 {
 public:
@@ -11,8 +12,15 @@ public:
     ~MixSightEditor() override;
 
     void paint (juce::Graphics&) override;
+    void paintOverChildren (juce::Graphics&) override;
     void resized() override;
     void mouseMove (const juce::MouseEvent&) override;
+
+    // Drop an audio file anywhere on the window = learn it as the reference.
+    bool isInterestedInFileDrag (const juce::StringArray& files) override;
+    void fileDragEnter (const juce::StringArray&, int, int) override { dragOver = true; repaint(); }
+    void fileDragExit (const juce::StringArray&) override            { dragOver = false; repaint(); }
+    void filesDropped (const juce::StringArray& files, int, int) override;
 
 private:
     void timerCallback() override;
@@ -27,7 +35,12 @@ private:
     void paintChat (juce::Graphics&, juce::Rectangle<int>);
     void paintHelp (juce::Graphics&, juce::Rectangle<int>);
     void addZone (juce::Rectangle<int> r, int key) { helpZones.push_back ({ r, key }); }
-    void showTab (bool chat);
+    void paintOverview (juce::Graphics&, juce::Rectangle<int>);
+    enum class Tab { insights, overview, chat };
+    void showTab (Tab);
+    void refreshVersionList();
+    void onReportProblem();
+    void chooseReferenceFile();
     void sendChat();
     void refreshChatView (bool force);
     void updateChatControls();
@@ -50,6 +63,7 @@ private:
 
 
     // layout
+    int statusWidth = 200;
     juce::Rectangle<int> headerArea, loudArea, dynArea, stereoArea, spectrumArea, bandsArea, alertsArea;
 
     juce::TextButton modeStereo { "Stereo" }, modeMid { "Mid" }, modeSide { "Side" };
@@ -68,10 +82,10 @@ private:
     juce::Rectangle<int> helpArea;
 
     // AI chat (Antigravity)
-    bool chatTab = false;
+    Tab tab = Tab::insights;
     int chatVersionShown = -1;
     juce::Rectangle<int> chatStatusArea;
-    juce::TextButton tabInsights, tabChat { "AI chat" };
+    juce::TextButton tabInsights, tabOverview, tabChat, reportButton { "AI chat" };
     juce::TextEditor chatView, chatInput;
     juce::TextButton sendButton;
     juce::TextButton newChatButton;
@@ -80,6 +94,15 @@ private:
     juce::TextEditor genreEditor;
     int setupRefreshTicks = 0;
     void onSetupButton();
+
+    // whole track + mix versions
+    juce::TextButton saveVersionButton, deleteVersionButton;
+    juce::ComboBox compareBox;
+    juce::Rectangle<int> gridArea;                 // cells of the overview, for the mouse
+    int gridColumns = 0, hoverColumn = -1;
+    bool dragOver = false;
+    int referenceListShown = 0;
+    std::unique_ptr<juce::FileChooser> chooser;
 
     // updates
     juce::TextButton updateButton;

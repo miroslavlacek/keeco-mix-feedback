@@ -1,4 +1,4 @@
-# MixSight – prototyp v0.6
+# MixSight – prototyp v0.7
 
 VST3 plugin na master, ktorý počas prehrávania meria mix a hlási, na čo sa zamerať.
 Zvuk len počúva, nič na ňom nemení.
@@ -63,10 +63,11 @@ Nastavenie prepojenia s aplikáciou Claude je v `CLAUDE-SETUP.md`. Bez neho fung
 - `installer/MixSight.iss` – inštalátor (Inno Setup); s `/DUpdateOnly` vznikne iba aktualizačný exe
 - `Source/dsp/Language.h`, `Source/Lang.h` – jazyk: `tr ("slovensky", "english")`, oba texty sú vedľa seba v kóde
 - `Source/AiChat.cpp`, `Source/ProcessRunner.h` – chat v okne pluginu (spúšťa `agy -p` na pozadí)
+- `Source/ReferenceImporter.*` – referencia zo súboru, `Source/MixVersions.h` – verzie mixu a ich porovnanie
+- `Source/dsp/GenrePreset.h` – limity upozornení podľa žánru (východiskové hodnoty, dolaď podľa ucha)
 - `tests/dsp_tests.cpp` – testy meraní (hlasitosť podľa EBU testovacích signálov, true peak, korelácia, takty, referencia)
 - Prahy pravidiel sú v `MixAnalyzer::Thresholds` – sú to východiskové hodnoty, dolaď ich podľa ucha.
 
 ## Známe obmedzenia prototypu
 - Okno beží 30× za sekundu; pri zatvorenom okne sa meria ďalej, len sa nekreslí spektrum.
 - Pásma v reálnom čase sú filtrované crossovermi (LR4), spektrum je len na zobrazenie.
-- Postreh o pásme mimo referencie sa môže opakovať každý úsek, kým problém trvá.

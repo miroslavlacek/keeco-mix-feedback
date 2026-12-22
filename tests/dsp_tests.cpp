@@ -260,7 +260,45 @@ int main (int argc, char** argv)
         check (std::abs (peak / 32767.0 - 0.5) < 0.03, "Sine level preserved in capture", peak / 32767.0, 0.5);
     }
 
-    std::printf ("\n%s (%d failures)\n", failures == 0 ? "ALL TESTS PASSED" : "SOME TESTS FAILED", failures);
+    // 12. The stereo sides are recorded separately and raised in level.
+    {
+        AudioCapture cap; const double fs = 48000; cap.prepare (fs, 10.0);
+        std::vector<float> L (480), R (480); long n = 0;
+        for (int b = 0; b < 200; ++b)
+        {
+            for (int i = 0; i < 480; ++i, ++n)
+            {
+                const double mid = 0.5 * std::sin (2 * pi * 200 * n / fs), side = 0.05 * std::sin (2 * pi * 1000 * n / fs);
+                L[(size_t) i] = (float) (mid + side); R[(size_t) i] = (float) (mid - side);
+            }
+            cap.push (L.data(), R.data(), 480, 0);
+        }
+        const std::string path = (std::filesystem::temp_directory_path() / "kmf_sides_test.wav").string();
+        double gain = 0; const bool ok = cap.writeWav (path, 0, cap.samplesWritten(), AudioCapture::Part::sides, &gain);
+        std::ifstream f (path, std::ios::binary); std::vector<char> d ((std::istreambuf_iterator<char> (f)), {});
+        int crossings = 0, last = 0;
+        for (size_t i = 44 + 4000; i + 1 < d.size(); i += 2)
+        {
+            const int v = (int16_t) ((unsigned char) d[i] | ((unsigned char) d[i + 1] << 8));
+            if (last <= 0 && v > 0) ++crossings;
+            if (v != 0) last = v;
+        }
+        const double hz = crossings / ((d.size() - 44 - 4000) / 2 / 16000.0);
+        check (ok && std::abs (gain - 22.9) < 0.5, "Sides raised to -3 dBFS", gain, 22.9);
+        check (std::abs (hz - 1000) < 5, "Sides contain only the side signal", hz, 1000);
+    }
+
+    // 13. Genre text -> preset, and the preset changes the limits.
+    {
+        struct { const char* t; int want; } cases[] { { "", 0 }, { "deep DnB", 2 }, { "Minimal Drum and Bass", 2 }, { "liquid", 1 }, { "neurofunk", 1 },
+            { "deep house", 3 }, { "Techno", 3 }, { "bass house", 3 }, { "dubstep", 1 }, { "lo-fi beats", 4 }, { "indie rock", 5 }, { "ambient", 6 }, { "xyz", 0 } };
+        for (auto& c : cases) check (genrePresetFor (c.t) == c.want, (std::string ("Genre: ") + c.t).c_str(), genrePresetFor (c.t), c.want);
+        MixAnalyzer an; an.setMode (MasterMode::master);
+        check (an.getPsrLimit() == 6.0, "PSR limit general", an.getPsrLimit(), 6);
+        an.setGenrePreset (6);
+        check (an.getPsrLimit() == 9.0, "PSR limit ambient", an.getPsrLimit(), 9);
+    }
+
     // English UI: alert texts and band names switch, the default stays Slovak.
     {
         setLanguage (Language::en);
@@ -284,5 +322,6 @@ int main (int argc, char** argv)
         check (std::string (BandMeter::bandName (1)) == "Bas 60–250 Hz", "Slovak band name", 1, 1);
     }
 
+    std::printf ("\n%s (%d failures)\n", failures == 0 ? "ALL TESTS PASSED" : "SOME TESTS FAILED", failures);
     return failures == 0 ? 0 : 1;
 }

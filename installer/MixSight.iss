@@ -50,7 +50,7 @@ en.FinishedLabel=MixSight {#MyVersion} is installed.%n%nIf your DAW (e.g. FL Stu
 sk.TaskAi=Pripraviť AI chat (Gemini cez Antigravity CLI – stiahne sa z internetu)
 sk.SignInTitle=Prihlásenie do Gemini
 sk.SignInSub=AI chat v pluginu používa tvoj Google účet (bezplatná denná kvóta).
-sk.SignInNeeded=Na AI chat sa treba raz prihlásiť Google účtom.%n%nPo kliknutí na tlačidlo sa otvorí okno Antigravity a prehliadač. V okne vyber „Login with Google“ a prihlás sa v prehliadači. Okno sa po prihlásení zavrie samo.%n%nMôžeš to aj preskočiť a prihlásiť sa neskôr v pluginu (AI chat → Prihlásiť sa cez Google).
+sk.SignInNeeded=Na AI chat sa treba raz prihlásiť Google účtom.%n%nPo kliknutí na tlačidlo sa otvorí okno Antigravity a prehliadač. V okne vyber „Login with Google“ a prihlás sa v prehliadači. Okno sa po prihlásení zavrie samo.%n%nS otázkami sa do Googlu posielajú merania a nahrávky vybraných taktov; podrobnosti ukáže plugin pred prvou otázkou.%n%nMôžeš to aj preskočiť a prihlásiť sa neskôr v pluginu (AI chat → Prihlásiť sa cez Google).
 sk.SignInButton=Prihlásiť sa cez Google
 sk.SignInWaiting=Čakám na prihlásenie… Dokonči ho v okne Antigravity a v prehliadači.
 sk.SignInDone=✓ Si prihlásený do Gemini. AI chat v pluginu je pripravený.
@@ -65,7 +65,7 @@ sk.UpdateMissing=MixSight na tomto počítači nie je nainštalovaný.%n%nToto j
 en.TaskAi=Set up the AI chat (Gemini via Antigravity CLI – downloaded from the internet)
 en.SignInTitle=Sign in to Gemini
 en.SignInSub=The AI chat in the plugin uses your Google account (free daily quota).
-en.SignInNeeded=The AI chat needs you to sign in with Google once.%n%nThe button opens the Antigravity window and your browser. Choose “Login with Google” in the window and sign in in the browser. The window closes by itself afterwards.%n%nYou can also skip this and sign in later in the plugin (AI chat → Sign in with Google).
+en.SignInNeeded=The AI chat needs you to sign in with Google once.%n%nThe button opens the Antigravity window and your browser. Choose “Login with Google” in the window and sign in in the browser. The window closes by itself afterwards.%n%nQuestions send measurements and recordings of selected bars to Google; the plugin shows the details before your first question.%n%nYou can also skip this and sign in later in the plugin (AI chat → Sign in with Google).
 en.SignInButton=Sign in with Google
 en.SignInWaiting=Waiting for the sign-in… Finish it in the Antigravity window and in the browser.
 en.SignInDone=✓ You are signed in to Gemini. The AI chat in the plugin is ready.
@@ -170,11 +170,11 @@ begin
   SignInText.Parent := SignInPage.Surface;
   SignInText.AutoSize := False;
   SignInText.WordWrap := True;
-  SignInText.SetBounds(0, 0, SignInPage.SurfaceWidth, ScaleY(120));
+  SignInText.SetBounds(0, 0, SignInPage.SurfaceWidth, ScaleY(160));
   SignInButton := TNewButton.Create(SignInPage);
   SignInButton.Parent := SignInPage.Surface;
   SignInButton.Caption := CustomMessage('SignInButton');
-  SignInButton.SetBounds(0, ScaleY(130), ScaleX(220), ScaleY(28));
+  SignInButton.SetBounds(0, ScaleY(168), ScaleX(220), ScaleY(28));
   SignInButton.OnClick := @SignInButtonClick;
 end;
 
