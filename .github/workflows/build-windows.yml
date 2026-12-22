@@ -47,7 +47,11 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force srv | Out-Null
           $server = Start-Process python -ArgumentList '-m','http.server','8765','--bind','127.0.0.1','--directory','srv' -PassThru -WindowStyle Hidden
-          Start-Sleep -Seconds 2
+          $up = $false
+          foreach ($i in 1..60) {
+            try { Invoke-WebRequest http://127.0.0.1:8765/ -TimeoutSec 5 | Out-Null; $up = $true; break } catch { Start-Sleep -Milliseconds 500 }
+          }
+          if (-not $up) { throw "test HTTP server did not start" }
           $env:MIXSIGHT_UPDATE_API = 'http://127.0.0.1:8765'
           build\kmf_update_tests_artefacts\Release\kmf_update_tests.exe srv
           $code = $LASTEXITCODE
